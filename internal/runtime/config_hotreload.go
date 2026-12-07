@@ -639,7 +639,7 @@ func (r *ConfigApplyResult) FormatChangedFields() string {
 // with no dedicated clause in DetectConfigChanges: a change is saved and
 // adopted into the live config, and reported by its JSON key.
 var undiffedHotConfigFields = []string{
-	"EnableTray", "TopK", "MaxResultSizeChars", "InitTimeout", "ForwardProxyEnv",
+	"EnableTray", "TopK", "MaxResultSizeChars", "InitTimeout", "WakeTimeout", "ForwardProxyEnv",
 	"RequireMCPAuth", "MCPRejectQueryAPIKey", "MCPOAuthEnabled", "RemoteOAuth", "CheckServerRepo", "DockerRecovery",
 	"RegistriesLocked", "AllowPrivateRegistryFetch", "Features",
 	"ToolResponseSessionRiskWarning", "OAuthExpiryWarningHours",
@@ -649,6 +649,10 @@ var undiffedHotConfigFields = []string{
 	"IntentDeclaration", "SensitiveDataDetection", "OutputValidation",
 	"OutputSanitisation", "Telemetry",
 	"QuarantineEnabled", "RevealSecretHeaders", "AgentTokenRateLimit", "PolicyAskClients",
+	// The idle-sleep timeout is read live by the policy, so a lone edit is
+	// hot-reloadable and must be reported by its JSON key instead of being
+	// swallowed as "no changes detected".
+	"IdleSleepTimeout",
 }
 
 // restartGatedConfigFields are bound once at startup; see pinRestartGated.
