@@ -639,7 +639,7 @@ func (r *ConfigApplyResult) FormatChangedFields() string {
 // with no dedicated clause in DetectConfigChanges: a change is saved and
 // adopted into the live config, and reported by its JSON key.
 var undiffedHotConfigFields = []string{
-	"EnableTray", "TopK", "MaxResultSizeChars", "InitTimeout", "WakeTimeout", "ForwardProxyEnv",
+	"EnableTray", "TopK", "MaxResultSizeChars", "InitTimeout", "ForwardProxyEnv",
 	"RequireMCPAuth", "MCPRejectQueryAPIKey", "MCPOAuthEnabled", "RemoteOAuth", "CheckServerRepo", "DockerRecovery",
 	"RegistriesLocked", "AllowPrivateRegistryFetch", "Features",
 	"ToolResponseSessionRiskWarning", "OAuthExpiryWarningHours",
