@@ -13,22 +13,22 @@ vi.mock('@/services/api', () => ({ default: { patchConfig: vi.fn() } }))
 vi.mock('@/stores/system', () => ({ useSystemStore: () => ({ addToast: vi.fn() }) }))
 
 import SettingsSection from '@/components/settings/SettingsSection.vue'
-import { SAVE_CHANGES_LABEL, type SettingField } from '@/views/settings/fields'
+import { saveChangesLabel, type SettingField } from '@/views/settings/fields'
 
 describe('Settings header copy matches behaviour', () => {
   const settingsVue = readFileSync(resolve(__dirname, '../../src/views/Settings.vue'), 'utf8')
 
-  it('names the save button by interpolating SAVE_CHANGES_LABEL and never says "instantly"', () => {
+  it('names the save button by interpolating saveChangesLabel() and never says "instantly"', () => {
     expect(settingsVue).not.toMatch(/save instantly/i)
-    expect(settingsVue).toContain('{{ SAVE_CHANGES_LABEL }}')
+    expect(settingsVue).toContain('{{ saveChangesLabel() }}')
   })
 
-  it('SAVE_CHANGES_LABEL is the section save button text', () => {
+  it('saveChangesLabel() is the section save button text', () => {
     const field: SettingField = { key: 'tool_response_limit', label: 'Limit', control: 'number', min: 0 }
     const w = mount(SettingsSection, {
       props: { sectionId: 'general', fields: [field], working: reactive({ tool_response_limit: 1 }), original: reactive({ tool_response_limit: 1 }) },
     })
-    expect(w.find('[data-test="settings-apply-general"]').text()).toBe(SAVE_CHANGES_LABEL)
-    expect(SAVE_CHANGES_LABEL).toBe('Save changes')
+    expect(w.find('[data-test="settings-apply-general"]').text()).toBe(saveChangesLabel())
+    expect(saveChangesLabel()).toBe('Save changes')
   })
 })
