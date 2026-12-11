@@ -14,7 +14,7 @@ const TONES: Record<HealthStatusValue, StatusTone> = {
   sign_in_required: 'error',
   needs_secret: 'error',
   needs_config: 'error',
-  error: 'error',
+  error: 'error', // i18n-ignore
 }
 
 export function isKnownHealthStatus(status: string | null | undefined): status is HealthStatusValue {
