@@ -1,7 +1,9 @@
+import { healthStatusLabel } from '@/utils/health'
 import { HEALTH_STATUS_LABELS, type HealthStatusValue } from '@/types/contracts'
 
 // Spec 134 FR-003: the colour tone of a server status. Colour only; the words
-// come from HEALTH_STATUS_LABELS (Spec 109). Unknown values are neutral.
+// come from the Spec 109 label table (localized at the render helper in
+// utils/health.ts). Unknown values are neutral.
 export type StatusTone = 'ok' | 'review' | 'error' | 'busy' | 'off' | 'neutral'
 
 const TONES: Record<HealthStatusValue, StatusTone> = {
@@ -38,5 +40,5 @@ export function healthTone(status: string | null | undefined, level?: string | n
 
 /** The Spec 109 label for a known status, else the raw value (FR-003). */
 export function healthPillText(status: string): string {
-  return isKnownHealthStatus(status) ? HEALTH_STATUS_LABELS[status] : status
+  return healthStatusLabel(status)
 }

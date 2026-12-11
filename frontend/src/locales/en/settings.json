@@ -168,6 +168,7 @@
     "telemetry": {
       "label": "Anonymous usage telemetry",
       "help": "Sends anonymous usage counts (never tool arguments, content, or identities). Opt-out at any time. Disabling sends a single anonymous opt-out signal, then stops all telemetry.",
+      "envLock": "Off — disabled by {disabled_by} in the environment. Unset it and restart MCPProxy to change this setting.",
       "danger": "Anonymous telemetry is how we see which features matter and catch problems — it never includes your tool arguments, content, or any identifying info. Turning it off removes that signal, and sends a single anonymous opt-out signal before all telemetry stops. Turn it off anyway?"
     },
     "enablePrompts": {

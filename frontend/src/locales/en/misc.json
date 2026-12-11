@@ -310,6 +310,7 @@
   },
   "telemetryBanner": {
     "notice": "MCPProxy sends anonymous usage statistics to help improve the product. No personal data is collected.",
+    "offEnv": "Anonymous usage telemetry is off — disabled by {disabled_by} in the environment. Nothing is sent.",
     "learnMore": "Learn more",
     "dismiss": "Dismiss",
     "disclosure": "Disabling sends a single anonymous opt-out signal, then stops all telemetry.",
