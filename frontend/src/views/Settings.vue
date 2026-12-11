@@ -3,27 +3,29 @@
     <!-- Page Header -->
     <div class="flex flex-wrap justify-between items-center gap-3">
       <div class="min-w-0">
-        <h1 class="text-3xl font-bold">Settings</h1>
+        <h1 class="text-3xl font-bold">{{ $t('settings.view.title') }}</h1>
         <p class="text-base-content/70 mt-1">
-          Edit a section, then press {{ SAVE_CHANGES_LABEL }} to apply it. A badge marks fields that need a restart.
+          <i18n-t keypath="settings.view.intro" tag="span">
+            <template #save>{{ saveChangesLabel() }}</template>
+          </i18n-t>
           <a
             :href="`${DOCS_BASE}/configuration/config-file`"
             target="_blank"
             rel="noopener noreferrer"
             class="link link-primary"
             data-test="settings-docs-reference"
-          >Full configuration reference ↗</a>
+          >{{ $t('settings.view.fullReference') }}</a>
         </p>
       </div>
       <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
         <label class="input input-bordered input-sm flex items-center gap-2 w-full sm:w-64">
           <UiIcon name="search" class="w-4 h-4 opacity-50" />
-          <input v-model="search" type="text" class="grow" placeholder="Search all settings…" data-test="settings-search" />
-          <button v-if="search" type="button" class="opacity-70 hover:opacity-100" aria-label="Clear search" title="Clear" @click="search = ''">✕</button>
+          <input v-model="search" type="text" class="grow" :placeholder="$t('settings.view.searchPlaceholder')" data-test="settings-search" />
+          <button v-if="search" type="button" class="opacity-70 hover:opacity-100" :aria-label="$t('settings.view.clearSearch')" :title="$t('settings.view.clear')" @click="search = ''">✕</button>
         </label>
         <button class="btn btn-sm btn-outline" :disabled="loading" @click="loadConfig" data-test="settings-reload">
           <span v-if="loading" class="loading loading-spinner loading-xs"></span>
-          <span v-else>Reload</span>
+          <span v-else>{{ $t('settings.view.reload') }}</span>
         </button>
       </div>
     </div>
@@ -31,7 +33,7 @@
     <!-- Search results (across all sections) -->
     <div v-if="loaded && search.trim()" class="card bg-base-100 shadow-md" data-test="settings-search-results">
       <div class="card-body">
-        <h2 class="card-title text-lg">Search results <span class="text-sm font-normal text-base-content/60">({{ filteredFields.length }})</span></h2>
+        <h2 class="card-title text-lg">{{ $t('settings.view.searchResults') }} <span class="text-sm font-normal text-base-content/60">({{ filteredFields.length }})</span></h2>
         <SettingsSection :key="`sec-${formEpoch}`" section-id="search" :fields="filteredFields" :working="state.working" :original="state.original" :locks="fieldLocks" @saved="onSectionSaved" />
       </div>
     </div>
@@ -41,7 +43,7 @@
     <div v-show="!search.trim()" class="md:w-52 md:shrink-0">
       <select
         class="select select-bordered w-full md:hidden min-h-11"
-        aria-label="Settings section"
+        :aria-label="$t('settings.view.sectionLabel')"
         :value="rovingTabId"
         data-test="settings-tab-select"
         @change="pickTab(($event.target as HTMLSelectElement).value)"
@@ -77,15 +79,15 @@
       <!-- Access and keys (tab id `security`) -->
       <div v-show="activeTab === 'security'" class="card bg-base-100 shadow-md">
         <div class="card-body">
-          <h2 class="card-title text-lg">Access and keys</h2>
-          <p class="text-sm text-base-content/60 mb-2">The settings that most affect how exposed and protected your instance is.</p>
+          <h2 class="card-title text-lg">{{ $t('settings.view.accessKeysTitle') }}</h2>
+          <p class="text-sm text-base-content/60 mb-2">{{ $t('settings.view.accessKeysDescription') }}</p>
           <!-- connect-a-client helper -->
           <div class="alert bg-base-200 border-base-300 mb-3 flex-col sm:flex-row items-start sm:items-center gap-2">
             <span class="text-sm grow">
-              <UiIcon name="plug" class="w-4 h-4 inline" /> Connecting an AI client (Claude, Cursor, VS Code…)? The helper registers mcpproxy with the right endpoint and API key in the client's config.
+              <UiIcon name="plug" class="w-4 h-4 inline" /> {{ $t('settings.view.connectHelper') }}
             </span>
             <button class="btn btn-sm btn-primary" data-test="settings-connect-client" @click="router.push('/clients')">
-              Connect a client
+              {{ $t('settings.view.connectClient') }}
             </button>
           </div>
           <!-- posture summary -->
@@ -95,9 +97,9 @@
               :key="p.label"
               class="badge gap-1"
               :class="p.good ? 'badge-success badge-soft' : 'badge-warning badge-soft'"
-              :title="p.good ? 'OK' : 'Review this'"
+              :title="p.good ? $t('settings.view.posture.ok') : $t('settings.view.posture.review')"
             >
-              {{ p.label }}: {{ p.on ? 'on' : 'off' }}
+              {{ p.label }}: {{ p.on ? $t('settings.view.posture.on') : $t('settings.view.posture.off') }}
             </span>
           </div>
           <SettingsSection :key="`sec-${formEpoch}`" section-id="security" :fields="securityFields" :working="state.working" :original="state.original" :locks="fieldLocks" @saved="onSectionSaved" />
@@ -109,7 +111,7 @@
       <!-- General -->
       <div v-show="activeTab === 'general'" class="card bg-base-100 shadow-md">
         <div class="card-body">
-          <h2 class="card-title text-lg">General</h2>
+          <h2 class="card-title text-lg">{{ $t('settings.view.general') }}</h2>
           <SettingsSection :key="`sec-${formEpoch}`" section-id="general" :fields="generalFields" :working="state.working" :original="state.original" :locks="fieldLocks" @saved="onSectionSaved" />
         </div>
       </div>
@@ -135,14 +137,14 @@
                 rel="noopener noreferrer"
                 class="link link-primary"
                 :data-test="`settings-accordion-docs-${acc.id}`"
-              >Learn more ↗</a>
+              >{{ $t('settings.view.learnMore') }}</a>
             </p>
             <SettingsSection :key="`acc-${acc.id}-${formEpoch}`" :section-id="acc.id" :fields="acc.fields" :working="state.working" :original="state.original" :locks="fieldLocks" @saved="onSectionSaved" />
           </div>
         </details>
         <div class="text-xs text-base-content/50 px-1">
-          Complex lists/maps (image map, custom detection patterns, environment vars, registries) and
-          <RouterLink to="/" class="link">servers</RouterLink> are managed on their own pages or in Edit as JSON.
+          {{ $t('settings.view.complexListsA') }}
+          <RouterLink to="/" class="link">{{ $t('settings.view.servers') }}</RouterLink> {{ $t('settings.view.complexListsB') }}
         </div>
       </div>
 
@@ -158,12 +160,12 @@
       <div v-show="activeTab === 'raw'" class="card bg-base-100 shadow-md">
         <div class="card-body">
           <div class="flex justify-between items-center mb-2">
-            <h2 class="card-title text-lg">Edit as JSON</h2>
+            <h2 class="card-title text-lg">{{ $t('settings.view.editAsJson') }}</h2>
             <div v-if="configStatus" :class="['badge', configStatus.valid ? 'badge-success' : 'badge-error']">
-              {{ configStatus.valid ? 'Valid' : 'Invalid' }}
+              {{ configStatus.valid ? $t('settings.view.valid') : $t('settings.view.invalid') }}
             </div>
           </div>
-          <p class="text-sm text-base-content/60 mb-2">Full configuration editor. Edits here apply the entire document.</p>
+          <p class="text-sm text-base-content/60 mb-2">{{ $t('settings.view.rawDescription') }}</p>
           <div class="border border-base-300 rounded-lg overflow-hidden" style="height: 560px;">
             <vue-monaco-editor
               v-model:value="configJson"
@@ -175,7 +177,7 @@
           </div>
           <div v-if="configErrors.length > 0" class="alert alert-error mt-4">
             <div>
-              <h3 class="font-bold">Validation Errors</h3>
+              <h3 class="font-bold">{{ $t('settings.view.validationErrors') }}</h3>
               <ul class="list-disc list-inside text-sm">
                 <li v-for="(err, i) in configErrors" :key="i"><span class="font-mono">{{ err.field }}</span>: {{ err.message }}</li>
               </ul>
@@ -183,10 +185,10 @@
           </div>
           <div class="flex justify-end gap-2 mt-4">
             <button class="btn btn-outline btn-sm" :disabled="validatingConfig || !configJson" @click="validateConfig" data-test="settings-raw-validate">
-              <span v-if="validatingConfig" class="loading loading-spinner loading-xs"></span> Validate
+              <span v-if="validatingConfig" class="loading loading-spinner loading-xs"></span> {{ $t('settings.view.validate') }}
             </button>
             <button class="btn btn-primary btn-sm" :disabled="applyingConfig || configErrors.length > 0 || !configJson" @click="applyConfig" data-test="settings-raw-apply">
-              <span v-if="applyingConfig" class="loading loading-spinner loading-xs"></span> Apply
+              <span v-if="applyingConfig" class="loading loading-spinner loading-xs"></span> {{ $t('settings.view.apply') }}
             </button>
           </div>
         </div>
@@ -204,6 +206,7 @@
 import UiIcon from '@/components/UiIcon.vue'
 import { ref, reactive, computed, watch, onMounted, onUnmounted, nextTick, h, type FunctionalComponent } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { useI18n } from 'vue-i18n'
 import { VueMonacoEditor } from '@guolao/vue-monaco-editor'
 import { useServersStore } from '@/stores/servers'
 import { useSystemStore } from '@/stores/system'
@@ -227,7 +230,7 @@ import {
   hydrateConfigState,
   refreshEditionDefaults,
   effectiveBool,
-  SAVE_CHANGES_LABEL,
+  saveChangesLabel,
   type SettingField,
   type SettingsAccordion,
 } from '@/views/settings/fields'
@@ -237,6 +240,7 @@ import { lockedKeysChanged, telemetrySettingLock } from '@/utils/telemetryState'
 
 const serversStore = useServersStore()
 const systemStore = useSystemStore()
+const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 
@@ -344,15 +348,15 @@ const posture = computed(() => {
   const sdd = w.sensitive_data_detection?.enabled !== false
   const quarantine = effectiveBool(w, 'quarantine_enabled') // nil = on, same rule as the toggle
   return [
-    { label: 'Quarantine', on: quarantine, good: quarantine },
-    { label: 'MCP auth', on: !!w.require_mcp_auth, good: !!w.require_mcp_auth },
-    { label: 'Docker isolation', on: !!(w.docker_isolation && w.docker_isolation.enabled), good: !!(w.docker_isolation && w.docker_isolation.enabled) },
-    { label: 'Secret scan', on: sdd, good: sdd },
+    { label: t('settings.view.posture.quarantine'), on: quarantine, good: quarantine },
+    { label: t('settings.view.posture.mcpAuth'), on: !!w.require_mcp_auth, good: !!w.require_mcp_auth },
+    { label: t('settings.view.posture.dockerIsolation'), on: !!(w.docker_isolation && w.docker_isolation.enabled), good: !!(w.docker_isolation && w.docker_isolation.enabled) },
+    { label: t('settings.view.posture.secretScan'), on: sdd, good: sdd },
     // on by default since v0.66.0: the sandbox honours quarantine and server
     // restrictions, so an enabled tool is not by itself something to review.
-    { label: 'Code exec', on: !!w.enable_code_execution, good: true },
-    { label: 'Read-only', on: !!w.read_only_mode, good: true },
-    { label: 'Reveal headers', on: !!w.reveal_secret_headers, good: !w.reveal_secret_headers },
+    { label: t('settings.view.posture.codeExec'), on: !!w.enable_code_execution, good: true },
+    { label: t('settings.view.posture.readOnly'), on: !!w.read_only_mode, good: true },
+    { label: t('settings.view.posture.revealHeaders'), on: !!w.reveal_secret_headers, good: !w.reveal_secret_headers },
   ]
 })
 
@@ -396,13 +400,13 @@ const rovingTabId = computed(() => (tabs.value.some((t) => t.id === activeTab.va
 
 const tabs = computed(() => {
   const base = [
-    { id: 'general', label: 'General', icon: IconGear },
-    { id: 'security', label: 'Access and keys', icon: IconLock },
-    { id: 'catalog', label: 'Catalog sources', icon: IconCatalog },
-    { id: 'advanced', label: 'Advanced', icon: IconWrench },
+    { id: 'general', label: t('settings.view.tabs.general'), icon: IconGear },
+    { id: 'security', label: t('settings.view.tabs.accessKeys'), icon: IconLock },
+    { id: 'catalog', label: t('settings.view.tabs.catalogSources'), icon: IconCatalog },
+    { id: 'advanced', label: t('settings.view.tabs.advanced'), icon: IconWrench },
   ] as Array<{ id: string; label: string; icon: FunctionalComponent }>
   if (hasServerEdition.value) base.push({ id: 'teams', label: SERVER_EDITION_TAB_LABEL, icon: IconUsers })
-  base.push({ id: 'raw', label: 'Edit as JSON', icon: IconBraces })
+  base.push({ id: 'raw', label: t('settings.view.tabs.editAsJson'), icon: IconBraces })
   return base
 })
 
@@ -480,10 +484,10 @@ async function loadConfig() {
       loaded.value = true
       maybePrefillInstructions()
     } else {
-      loadError.value = response.error || 'Failed to load configuration'
+      loadError.value = response.error || t('settings.view.errors.loadFailed')
     }
   } catch (e: any) {
-    loadError.value = e?.message || 'Failed to load configuration'
+    loadError.value = e?.message || t('settings.view.errors.loadFailed')
   } finally {
     loading.value = false
   }
@@ -509,11 +513,11 @@ async function validateConfig() {
       configErrors.value = response.data.errors || []
       configStatus.value = { valid: response.data.valid }
     } else {
-      configErrors.value = [{ field: 'general', message: response.error || 'Validation failed' }]
+      configErrors.value = [{ field: 'general', message: response.error || t('settings.view.errors.validationFailed') }]
       configStatus.value = { valid: false }
     }
   } catch (e: any) {
-    configErrors.value = [{ field: 'json', message: e?.message || 'Invalid JSON syntax' }]
+    configErrors.value = [{ field: 'json', message: e?.message || t('settings.view.errors.invalidJson') }]
     configStatus.value = { valid: false }
   } finally {
     validatingConfig.value = false
@@ -538,7 +542,7 @@ async function applyConfig() {
     if (response.success && response.data) {
       systemStore.addToast({
         type: response.data.requires_restart ? 'warning' : 'success',
-        title: response.data.requires_restart ? 'Applied — restart required' : 'Configuration applied',
+        title: response.data.requires_restart ? t('settings.view.toasts.appliedRestart') : t('settings.view.toasts.applied'),
       })
       if (response.data.applied_immediately) await serversStore.fetchServers()
       await loadConfig()
@@ -546,10 +550,10 @@ async function applyConfig() {
       // lock follow the effective state, like after a section save.
       void onboarding.loadTelemetryState(true)
     } else {
-      configErrors.value = [{ field: 'apply', message: response.error || 'Failed to apply configuration' }]
+      configErrors.value = [{ field: 'apply', message: response.error || t('settings.view.errors.applyFailed') }]
     }
   } catch (e: any) {
-    configErrors.value = [{ field: 'apply', message: e?.message || 'Failed to apply configuration' }]
+    configErrors.value = [{ field: 'apply', message: e?.message || t('settings.view.errors.applyFailed') }]
   } finally {
     applyingConfig.value = false
   }
@@ -558,17 +562,17 @@ async function applyConfig() {
 const settingsHints = computed<Hint[]>(() => [
   {
     icon: 'lock',
-    title: 'Settings',
-    description: 'Manage configuration from friendly forms or raw JSON',
+    title: t('settings.view.hints.title'),
+    description: t('settings.view.hints.description'),
     sections: [
       {
-        title: 'Saving',
-        text: 'Each section saves only the fields you changed, so secrets like your API key are never overwritten.',
+        title: t('settings.view.hints.savingTitle'),
+        text: t('settings.view.hints.savingText'),
       },
       {
         // UX audit F16: derived from the badges the fields actually carry, not
         // a hand-maintained list that drifts away from them.
-        title: 'Requires restart',
+        title: t('settings.view.hints.restartTitle'),
         list: restartRequiredLabels(),
       },
     ],

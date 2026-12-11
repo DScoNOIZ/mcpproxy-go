@@ -26,8 +26,7 @@
         class="text-xs opacity-80 mt-2"
         data-test="oauth-signin-quarantine-note"
       >
-        This server is also quarantined. You can sign in now, but its tools stay
-        blocked until you Approve the server.
+        {{ t('diagnostics.signInPanel.quarantinedNote') }}
       </p>
 
       <div class="mt-3 flex items-center gap-3 flex-wrap">
@@ -51,7 +50,7 @@
           class="link link-hover text-xs"
           data-test="oauth-signin-docs-link"
         >
-          Learn about OAuth sign-in →
+          {{ t('diagnostics.signInPanel.learnOAuth') }}
         </a>
       </div>
     </div>
@@ -61,6 +60,7 @@
 <script setup lang="ts">
 import UiIcon from '@/components/UiIcon.vue'
 import { computed } from 'vue'
+import { useI18n } from 'vue-i18n'
 import type { OAuthSignInState } from '@/utils/health'
 
 interface Props {
@@ -73,6 +73,8 @@ interface Props {
 
 const props = defineProps<Props>()
 
+const { t } = useI18n()
+
 defineEmits<{
   (e: 'login'): void
 }>()
@@ -83,17 +85,19 @@ const isReauth = computed(() => props.state === 'reauth')
 
 const title = computed(() =>
   isReauth.value
-    ? `Session expired — sign in to ${props.serverName}`
-    : `Sign in to ${props.serverName}`,
+    ? t('diagnostics.signInPanel.sessionExpired', { server: props.serverName })
+    : t('diagnostics.signInPanel.signIn', { server: props.serverName }),
 )
 
 const body = computed(() =>
   isReauth.value
-    ? `Your session for ${props.serverName} expired or was revoked. Sign in again to reconnect.`
-    : `${props.serverName} needs you to sign in before mcpproxy can connect and discover its tools.`,
+    ? t('diagnostics.signInPanel.sessionExpiredBody', { server: props.serverName })
+    : t('diagnostics.signInPanel.signInBody', { server: props.serverName }),
 )
 
-const buttonLabel = computed(() => (isReauth.value ? 'Re-login' : 'Log in'))
+const buttonLabel = computed(() =>
+  isReauth.value ? t('diagnostics.signInPanel.relogin') : t('diagnostics.signInPanel.login'),
+)
 
 const resolvedDocsUrl = computed(() => props.docsUrl || DEFAULT_DOCS_URL)
 </script>
