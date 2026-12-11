@@ -7,6 +7,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { nextTick } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
+import ts from 'typescript'
 import { readFileSync, readdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -207,5 +208,89 @@ describe('message rendering', () => {
 
   it('records no i18n issues during the suite', () => {
     expect(window.__i18nIssues ?? []).toEqual([])
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Helper return literals (guard extension, Spec 147 R1).
+//
+// scripts/i18n-check.mjs sees template text and addToast/property literals but
+// NOT the strings a .ts helper RETURNS — exactly how English copy survived in
+// utils/telemetryState.ts and utils/reviewQueue.ts after their surfaces were
+// extracted (found by RU OCR 2026-12: the strings rendered inside the localized
+// UI). Files listed here have their helper copy in the catalog: every
+// copy-looking string literal reachable from a return statement or arrow body
+// must be a catalog key. Add a file here when its helper copy moves into a
+// catalog; mark an intentional data literal with `// i18n-ignore`.
+// ---------------------------------------------------------------------------
+
+const HELPER_FILES = [
+  'src/utils/telemetryState.ts',
+  'src/utils/reviewQueue.ts',
+  'src/utils/health.ts',
+  'src/utils/healthTone.ts',
+]
+
+const hasLetters = (value: string) => /\p{L}/u.test(value)
+const looksLikeCopy = (value: string) => {
+  if (!hasLetters(value)) return false
+  return /\s/.test(value.trim()) || (/^[A-Z]/.test(value) && /[a-z]/.test(value))
+}
+
+function helperReturnLiteralFindings(relPath: string, sourceOverride?: string): string[] {
+  const source = sourceOverride ?? readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', relPath), 'utf8')
+  const sf = ts.createSourceFile(relPath, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+  const lines = source.split('\n')
+  const ignored = (node: ts.Node) => {
+    const { line } = sf.getLineAndCharacterOfPosition(node.getStart(sf))
+    return (lines[line] ?? '').includes('i18n-ignore')
+  }
+  const report = (node: ts.Node, text: string): void => {
+    if (!looksLikeCopy(text) || ignored(node)) return
+    const { line } = sf.getLineAndCharacterOfPosition(node.getStart(sf))
+    findings.push(`${relPath}:${line + 1} "${text.trim().slice(0, 80)}"`)
+  }
+  const findings: string[] = []
+  // Walk once; template expressions flag their literal parts and recurse into
+  // the interpolations, so nested object properties and conditionals inside a
+  // returned value are covered too.
+  const visit = (node: ts.Node): void => {
+    if (ts.isTemplateExpression(node)) {
+      for (const piece of [node.head, ...node.templateSpans.map((span) => span.literal)]) report(piece, piece.text)
+      for (const span of node.templateSpans) visit(span.expression)
+      return
+    }
+    if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
+      report(node, node.text)
+      return
+    }
+    if (ts.isParenthesizedExpression(node)) {
+      visit(node.expression)
+      return
+    }
+    ts.forEachChild(node, visit)
+  }
+  const scanBody = (node: ts.ReturnStatement | ts.ArrowFunction): void => {
+    const body = ts.isReturnStatement(node) ? node.expression : node.body && !ts.isBlock(node.body) ? node.body : undefined
+    if (body) visit(body)
+  }
+  const walk = (node: ts.Node): void => {
+    if (ts.isReturnStatement(node) || ts.isArrowFunction(node)) scanBody(node)
+    ts.forEachChild(node, walk)
+  }
+  walk(sf)
+  return findings
+}
+
+describe('extracted helper files keep UI copy in the catalog', () => {
+  it('returns no copy-looking literals from helper functions', () => {
+    expect(HELPER_FILES.flatMap((relPath) => helperReturnLiteralFindings(relPath))).toEqual([])
+  })
+
+  it('catches a re-introduced helper literal (self-test of the guard)', () => {
+    const seeded = 'export const f = (s: string): string => `Hello ${s} world`\n'
+    expect(helperReturnLiteralFindings('probe.ts', seeded)).toEqual(['probe.ts:1 "Hello"'])
+    const ignored = 'export const f = (): string => "Only data" // i18n-ignore\n'
+    expect(helperReturnLiteralFindings('probe.ts', ignored)).toEqual([])
   })
 })

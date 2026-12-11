@@ -143,7 +143,7 @@
   "src/utils/profiles.ts": "misc",
   "src/utils/quarantineBanner.ts": "misc",
   "src/utils/remoteOAuth.ts": "misc",
-  "src/utils/reviewQueue.ts": "misc",
+  "src/utils/reviewQueue.ts": "review",
   "src/utils/routingMode.ts": "misc",
   "src/utils/scanState.ts": "misc",
   "src/utils/scopeLinks.ts": "misc",

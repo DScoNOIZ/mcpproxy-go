@@ -1,4 +1,27 @@
 {
+  "health": {
+    "status": {
+      "ready": "Online",
+      "connecting": "Connecting",
+      "sign_in_required": "Sign-in required",
+      "needs_review": "Needs review",
+      "needs_secret": "Secret required",
+      "needs_config": "Needs configuration",
+      "error": "Error",
+      "disabled": "Disabled"
+    },
+    "action": {
+      "login": "Sign in",
+      "set_secret": "Add secret",
+      "configure": "Fix config",
+      "edit_url": "Edit URL",
+      "approve": "Review",
+      "restart": "Restart",
+      "view_logs": "View logs",
+      "enable": "Enable"
+    },
+    "unavailable": "Unavailable"
+  },
   "instructions": {
     "title": "Server instructions",
     "description": "The server sends these instructions when an agent connects. They are written by the server, so they are reviewed like a tool: agents only ever receive an approved copy.",
