@@ -333,11 +333,35 @@ if [[ ! -x "$PLAYWRIGHT_BIN" ]]; then
   exit 1
 fi
 
-echo "installing Playwright Chromium (cached under $PLAYWRIGHT_BROWSERS_PATH)"
-if [[ "$(uname -s)" == "Linux" ]]; then
-  "$PLAYWRIGHT_BIN" install --with-deps chromium
+# PW_CHROMIUM pins an already-installed browser (the config passes it as
+# launchOptions.executablePath). Downloading a second copy is pointless then,
+# and `--with-deps` cannot work on a non-Debian host without root anyway.
+if [[ -n "${PW_CHROMIUM:-}" && -x "${PW_CHROMIUM}" ]]; then
+  echo "using provided Chromium at $PW_CHROMIUM (skipping Playwright browser install)"
 else
-  "$PLAYWRIGHT_BIN" install chromium
+  echo "installing Playwright Chromium (cached under $PLAYWRIGHT_BROWSERS_PATH)"
+  if [[ "$(uname -s)" == "Linux" ]]; then
+    "$PLAYWRIGHT_BIN" install --with-deps chromium
+  else
+    "$PLAYWRIGHT_BIN" install chromium
+  fi
+fi
+
+# Default suite; SWEEP_SPECS (space-separated spec files) reruns a subset, e.g.
+# SWEEP_SPECS=servers-pr2.spec.ts to retry one flaky performance assertion, or
+# SWEEP_SPECS=ru-i18n.spec.ts for the Russian localization sweep.
+SPECS=(
+  client-oauth-consent.spec.ts web-ui-sweep.spec.ts visual-a11y-sweep.spec.ts
+  navigation-consistency.spec.ts shell-pr1.spec.ts servers-pr2.spec.ts
+  settings-pr8.spec.ts home-pr4.spec.ts activity-pr5.spec.ts
+  sessions-timeline.spec.ts profiles-clients.spec.ts profiles-scope.spec.ts
+  profiles-unhide.spec.ts tools-pr6.spec.ts clients-tokens-usage-pr7.spec.ts
+  demo-ux-fixes.spec.ts usertest-web-fixes.spec.ts server-oauth-card.spec.ts
+  server-oauth-state.spec.ts policy-editor-5a.spec.ts policy-activity-5b.spec.ts
+  profile-all-servers.spec.ts tool-card-jump.spec.ts tool-finding-details.spec.ts
+)
+if [[ -n "${SWEEP_SPECS:-}" ]]; then
+  read -r -a SPECS <<<"$SWEEP_SPECS"
 fi
 
 set +e
@@ -347,7 +371,7 @@ set +e
   MCPPROXY_API_KEY="$API_KEY" \
   SWEEP_SERVER_NAME="$SWEEP_SERVER_NAME" \
   SWEEP_REPORT_DIR="$REPORT_DIR" \
-    "$PLAYWRIGHT_BIN" test client-oauth-consent.spec.ts web-ui-sweep.spec.ts visual-a11y-sweep.spec.ts navigation-consistency.spec.ts shell-pr1.spec.ts servers-pr2.spec.ts settings-pr8.spec.ts home-pr4.spec.ts activity-pr5.spec.ts sessions-timeline.spec.ts profiles-clients.spec.ts profiles-scope.spec.ts profiles-unhide.spec.ts policy-editor-5a.spec.ts policy-activity-5b.spec.ts profile-all-servers.spec.ts tools-pr6.spec.ts clients-tokens-usage-pr7.spec.ts demo-ux-fixes.spec.ts usertest-web-fixes.spec.ts server-oauth-card.spec.ts server-oauth-state.spec.ts tool-card-jump.spec.ts tool-finding-details.spec.ts
+    "$PLAYWRIGHT_BIN" test "${SPECS[@]}"
 )
 PLAYWRIGHT_STATUS=$?
 set -e
