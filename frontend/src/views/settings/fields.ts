@@ -3,6 +3,7 @@
 // mcpproxy config to a labelled control. Keeping this declarative makes the
 // page auditable ("every non-deprecated option reachable") and gives every
 // control a systematic data-test id.
+import type { InjectionKey, Ref } from 'vue'
 
 import { i18n } from '@/i18n'
 
@@ -112,6 +113,9 @@ export interface SettingsAccordion {
 export function saveChangesLabel(): string {
   return t('settings.fields.saveChanges')
 }
+
+// Provided by Settings.vue: the dotted keys the config file sets.
+export const CONFIG_FILE_KEYS: InjectionKey<Ref<Set<string>>> = Symbol('configFileKeys')
 
 // Base URL for the hosted documentation; field/accordion `docs` are paths under it.
 export const DOCS_BASE = 'https://docs.mcpproxy.app'

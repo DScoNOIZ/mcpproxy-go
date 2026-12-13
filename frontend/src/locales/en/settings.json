@@ -522,6 +522,8 @@
   },
   "settingField": {
     "unsavedChange": "Unsaved change",
+    "modifiedBadge": "modified",
+    "modifiedTitle": "Set in the configuration file. Settings the file leaves out use their default.",
     "openDocumentation": "Open documentation",
     "docsLink": "docs ↗",
     "requiresRestart": "Requires restart",

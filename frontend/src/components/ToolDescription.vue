@@ -45,7 +45,7 @@
             <span class="sr-only">{{ markLabel(part.segment) }}</span>
             <!-- Severity is never colour alone: glyph + decoration style + colour. -->
             <span aria-hidden="true" class="font-bold mr-0.5">{{ markGlyph(part.segment) }}</span>
-            <template v-for="(piece, j) in reveal(part.segment.text)" :key="j">
+            <template v-for="(piece, j) in reveal(part.segment.display ?? part.segment.text)" :key="j">
               <!-- A unicode.hidden mark has nothing to draw unless the smuggled
                    rune is given a visible body. The rune itself is NEVER removed. -->
               <code
@@ -70,9 +70,9 @@
       data-test="tool-description-stale-note"
     >
       <span aria-hidden="true">⟳</span>
-      <span v-if="allHighlightsStale">{{ t('tools.description.staleAll') }}</span>
+      <span v-if="allHighlightsStale">{{ t('tools.description.staleAll', { label: changedLabel }) }}</span>
       <span v-else>
-        {{ t('tools.description.stalePartial', { count: staleSpanCount }, staleSpanCount) }}
+        {{ t('tools.description.stalePartial', { label: changedLabel, count: staleSpanCount }, staleSpanCount) }}
       </span>
     </p>
 
@@ -100,6 +100,7 @@ import type { SecurityScanFinding } from '@/types/api'
 import {
   segmentByFindings,
   usableSources,
+  DESCRIPTION_PATH,
   excerptSegments,
   revealInvisibles,
   LONG_DESCRIPTION_CHARS,
@@ -124,16 +125,26 @@ const props = withDefaults(
     findings?: SecurityScanFinding[] | null
     /** Copy shown when the tool has no description at all. */
     emptyText?: string
+    /**
+     * Which string of the tool `description` is (#2197): the tool description
+     * (default), or a schema field such as
+     * `input_schema:/properties/x/description`. Only spans naming this path mark it.
+     */
+    path?: string
   }>(),
   {
     description: '',
     findings: () => [],
     emptyText: '',
+    path: DESCRIPTION_PATH,
   },
 )
 
 const { t } = useI18n()
 const expanded = ref(false)
+
+/** Subject of the stale note: the description, or the schema field shown. */
+const changedLabel = computed(() => (props.path === DESCRIPTION_PATH ? t('tools.description.labelDescription') : t('tools.description.labelField')))
 
 const text = computed(() => props.description ?? '')
 
@@ -148,7 +159,7 @@ const allSources = computed<SpanSource[]>(() =>
   ),
 )
 
-const verified = computed(() => usableSources(text.value, allSources.value))
+const verified = computed(() => usableSources(text.value, allSources.value, props.path))
 
 /**
  * How many description spans no longer point at the words they were recorded
@@ -169,7 +180,7 @@ const allHighlightsStale = computed(
 
 const hiddenMarkCount = computed(() => verified.value.hidden)
 
-const segments = computed<Segment[]>(() => segmentByFindings(text.value, verified.value.rendered))
+const segments = computed<Segment[]>(() => segmentByFindings(text.value, verified.value.rendered, props.path))
 
 /**
  * A very long description collapses to a window around each mark. Marked

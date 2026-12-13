@@ -363,9 +363,10 @@ func (s *Server) remoteAuthorize(w http.ResponseWriter, r *http.Request, d remot
 	}
 	q := r.URL.Query()
 	res, aerr := svc.BeginAuthorization(runtime.RemoteAuthorizeInput{
-		RegistrationID: q.Get("client_id"), RedirectURI: q.Get("redirect_uri"), State: q.Get("state"),
+		RegistrationID: q.Get("client_id"), RedirectURI: q.Get("redirect_uri"), State: mcplogin.StateToEcho(r.URL.RawQuery, q.Get("state")),
 		CodeChallenge: q.Get("code_challenge"), Method: q.Get("code_challenge_method"),
 		Resource: q.Get("resource"), ResponseType: q.Get("response_type"), RequesterAddr: addr,
+		Repeated: mcplogin.RepeatedParamInQuery(r.URL.RawQuery, mcplogin.AuthorizeParams),
 	})
 	if aerr != nil {
 		switch aerr.Kind {
@@ -592,6 +593,9 @@ func (s *Server) remoteToken(w http.ResponseWriter, r *http.Request, _ remoteing
 		return
 	}
 	f := r.PostForm
+	if oauthRefuseRepeated(w, f) {
+		return
+	}
 	in := runtime.RemoteTokenInput{Code: f.Get("code"), RedirectURI: f.Get("redirect_uri"), ClientID: f.Get("client_id"),
 		CodeVerifier: f.Get("code_verifier"), RefreshToken: f.Get("refresh_token"), Resource: f.Get("resource")}
 	grantType := f.Get("grant_type")

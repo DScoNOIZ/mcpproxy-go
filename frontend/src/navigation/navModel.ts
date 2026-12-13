@@ -20,10 +20,10 @@ import { i18n } from '@/i18n'
 const t = (key: string): string => i18n.global.t(key)
 
 export type NavIcon =
-  | 'home' | 'clients' | 'profiles' | 'servers' | 'tools' | 'review'
+  | 'home' | 'clients' | 'profiles' | 'servers' | 'services' | 'tools' | 'review'
   | 'secrets' | 'activity' | 'usage' | 'settings' | 'docs' | 'feedback' | 'theme'
 
-export type NavBadge = 'attention' | 'clients' | 'servers' | 'tools' | 'review' | 'secrets'
+export type NavBadge = 'attention' | 'clients' | 'servers' | 'services' | 'tools' | 'review' | 'secrets'
 
 export interface NavItem {
   id: string
@@ -59,7 +59,7 @@ export const SIDEBAR_HOME: NavItem = {
 }
 
 /**
- * Spec 134 FR-010, personal edition, in this order: Home, Servers, Tools,
+ * Spec 134 FR-010, personal edition, in this order: Home, Servers, Services, Tools,
  * Clients, Profiles; group "Protect": Review, Secrets; group "Monitor":
  * Activity, Usage; then Settings. Every badge stays on its item.
  */
@@ -69,6 +69,7 @@ export const SIDEBAR_GROUPS: NavGroup[] = [
     label: '',
     items: [
       { id: 'servers', get label() { return t('nav.servers') }, path: '/servers', icon: 'servers', badge: 'servers' },
+      { id: 'services', get label() { return t('nav.services') }, path: '/services', icon: 'services', badge: 'services' },
       { id: 'tools', get label() { return t('nav.tools') }, path: '/tools', icon: 'tools', badge: 'tools' },
       { id: 'clients', get label() { return t('nav.clients') }, path: '/clients', icon: 'clients', badge: 'clients' },
       { id: 'profiles', get label() { return t('nav.profiles') }, path: '/profiles', icon: 'profiles', requiresRoutePath: '/profiles' },

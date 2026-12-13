@@ -87,9 +87,11 @@
     "clean": "No security issues detected. This server appears to be safe.",
     "findings": "Findings",
     "highlighted": "{count} finding(s) highlighted below match the signature(s) from the held tool change.",
+    "highlightedFromCard": "The finding opened from the tool card is highlighted below.",
     "finding": {
       "matched": "matched",
       "matchedTitle": "Matches a signature from the held tool change",
+      "fromCardTitle": "The finding opened from the tool card",
       "consensus": "consensus ×{count}",
       "consensusTip": "Flagged independently by {count} scanner | Flagged independently by {count} scanners",
       "fix": "fix: {version}",

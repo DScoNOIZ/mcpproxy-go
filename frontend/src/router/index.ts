@@ -39,6 +39,7 @@ const router = createRouter({
     },
     // Spec 132: consent page for a browser sign-in request (`?request=<id>`).
     { path: '/authorize', name: 'authorize', component: () => import('@/views/AuthorizeRequest.vue'), meta: { title: 'Sign-in request' } }, // i18n-ignore
+    { path: '/services', name: 'services', component: () => import('@/views/Services.vue'), meta: { title: 'Services' } }, // i18n-ignore
     { path: '/clients', name: 'clients', component: () => import('@/views/Clients.vue'), meta: { title: 'Clients' } }, // i18n-ignore
     // Spec 108-i I4: two SIBLING top-level routes. The Spec 109-i gate on the
     // sidebar item, the Add menu item and the palette action compares
@@ -240,6 +241,7 @@ const ROUTE_TITLE_KEYS: Record<string, string> = {
   usage: 'nav.routes.usage',
   authorize: 'nav.routes.authorize',
   clients: 'nav.routes.clients',
+  services: 'nav.routes.services',
   profiles: 'nav.routes.profiles',
   'profile-editor': 'nav.routes.profile',
   servers: 'nav.routes.servers',

@@ -1,6 +1,7 @@
 {
   "home": "Home",
   "servers": "Servers",
+  "services": "Services",
   "tools": "Tools",
   "clients": "Clients",
   "profiles": "Profiles",
@@ -117,6 +118,7 @@
     "adminDashboard": "Admin Dashboard",
     "adminUsers": "Users",
     "adminServers": "Servers",
+    "services": "Services",
     "notFound": "Page Not Found"
   },
   "documentTitle": "{page} - MCPProxy Control Panel"

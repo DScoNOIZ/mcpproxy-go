@@ -277,8 +277,8 @@ export const useServersStore = defineStore('servers', () => {
     }
   }
 
-  async function triggerOAuthLogin(serverName: string) {
-    return openOAuthLogin(() => api.triggerOAuthLogin(serverName))
+  async function triggerOAuthLogin(serverName: string, signInUrl?: string) {
+    return openOAuthLogin(() => api.triggerOAuthLogin(serverName, signInUrl))
   }
 
   async function triggerOAuthLogout(serverName: string) {

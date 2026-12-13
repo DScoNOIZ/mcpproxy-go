@@ -357,7 +357,7 @@ SPECS=(
   sessions-timeline.spec.ts profiles-clients.spec.ts profiles-scope.spec.ts
   profiles-unhide.spec.ts tools-pr6.spec.ts clients-tokens-usage-pr7.spec.ts
   demo-ux-fixes.spec.ts usertest-web-fixes.spec.ts server-oauth-card.spec.ts
-  server-oauth-state.spec.ts
+  server-oauth-state.spec.ts tool-card-jump.spec.ts tool-finding-details.spec.ts
 )
 if [[ -n "${SWEEP_SPECS:-}" ]]; then
   read -r -a SPECS <<<"$SWEEP_SPECS"

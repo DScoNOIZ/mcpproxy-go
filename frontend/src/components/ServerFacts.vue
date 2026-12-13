@@ -39,6 +39,10 @@
           <template v-else>{{ $t('servers.facts.none') }}</template>
         </dd>
       </div>
+      <div v-if="myServices.length" class="flex flex-wrap items-center gap-1.5" data-test="fact-services">
+        <dt class="text-base-content/70">{{ $t('servers.facts.dependsOn') }}</dt>
+        <dd v-for="dep in myServices" :key="dep.name"><router-link to="/services" class="link link-hover font-mono">{{ dep.name }}</router-link> <span v-if="servicesStore.loaded" :class="dep.service ? 'text-base-content/70' : 'text-error'">({{ dep.service ? serviceStateLabel(dep.service.status.state) : $t('servers.facts.noSuchService') }})</span></dd>
+      </div>
       <div class="flex items-center gap-1.5" data-test="fact-activity">
         <dt class="sr-only">{{ $t('servers.facts.activityLabel') }}</dt>
         <dd><router-link :to="activityLink" class="link link-hover" data-test="fact-activity-link">{{ activityText }}</router-link></dd>
@@ -81,7 +85,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import api from '@/services/api'
 import { formatLaunchCommand } from '@/utils/reviewPresentation'
@@ -89,6 +93,8 @@ import type { Server } from '@/types'
 import UiIcon from '@/components/UiIcon.vue'
 import { attentionLines, diagnosticSections, heldCounts, type AttentionTarget } from '@/utils/serverDetailFacts'
 import { securityLine, securityTone, trustBadge } from '@/utils/serverFacts'
+import { serviceStateLabel, useServicesStore } from '@/stores/services'
+import { useAuthStore } from '@/stores/auth'
 
 const props = defineProps<{ server: Server; primaryAction?: string; primaryLabel?: string; adminState?: string; adminStateDesc?: string; adminTone?: string; toolCount?: number; disabledTools?: number }>()
 defineEmits<{ go: [target: AttentionTarget] }>()
@@ -105,6 +111,18 @@ const trust = computed(() => trustBadge(props.server))
 const security = computed(() => securityLine(props.server))
 const securityToneClass = computed(() => securityTone(props.server))
 const held = computed(() => heldCounts(props.server))
+// Services (config "services") this server waits for; administrator-only.
+const servicesStore = useServicesStore()
+const myServices = computed(() => servicesStore.forServer(props.server.depends_on))
+// A tenant (server-edition non-admin) would only get 403s.
+if (useAuthStore().principalKind !== 'tenant') {
+  let stopListening: (() => void) | null = null
+  onMounted(() => {
+    stopListening = servicesStore.listen()
+    if (!servicesStore.loaded) void servicesStore.fetchServices()
+  })
+  onUnmounted(() => stopListening?.())
+}
 const sections = computed(() => diagnosticSections(props.server))
 // The dialog is worth opening only when it holds more than the one-line summary the page header already shows
 // (a healthy server's whole diagnostic is "Connected (15 tools)"). Decided from the payload, not a label, so it

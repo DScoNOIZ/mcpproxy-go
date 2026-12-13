@@ -1,6 +1,7 @@
 {
   "home": "Главная",
   "servers": "Серверы",
+  "services": "Сервисы",
   "tools": "Инструменты",
   "clients": "Клиенты",
   "profiles": "Профили",
@@ -117,6 +118,7 @@
     "adminDashboard": "Панель администратора",
     "adminUsers": "Пользователи",
     "adminServers": "Серверы",
+    "services": "Сервисы",
     "notFound": "Страница не найдена"
   },
   "documentTitle": "{page} — Панель управления MCPProxy"

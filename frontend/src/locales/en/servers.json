@@ -108,6 +108,8 @@
     "heldTools": "Held tools",
     "heldCounts": "{pending} pending, {changed} changed",
     "none": "none",
+    "dependsOn": "Depends on",
+    "noSuchService": "no such service",
     "activityLabel": "Activity",
     "fullDiagnostic": "Full diagnostic",
     "fullDiagnosticFor": "Full diagnostic for {name}",
