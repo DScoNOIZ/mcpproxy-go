@@ -248,7 +248,8 @@
     "titleScanning": "A security scan is running for this server.",
     "scanIncomplete": "Scan could not complete",
     "titleFailed": "The security scan could not be completed for this tool. This is not a threat verdict — retry the scan or review the description manually.",
-    "staleTitle": "Findings may predate the current description"
+    "staleTitle": "Findings may predate the current description",
+    "selectToSee": "Select to see what it found"
   },
   "profileChip": {
     "allServers": "All servers",

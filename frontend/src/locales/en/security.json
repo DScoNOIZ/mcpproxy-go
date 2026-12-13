@@ -92,6 +92,7 @@
       "matched": "matched",
       "matchedTitle": "Matches a signature from the held tool change",
       "fromCardTitle": "The finding opened from the tool card",
+      "fieldLabel": "Field:",
       "consensus": "consensus ×{count}",
       "consensusTip": "Flagged independently by {count} scanner | Flagged independently by {count} scanners",
       "fix": "fix: {version}",

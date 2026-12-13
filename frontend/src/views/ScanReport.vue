@@ -307,7 +307,7 @@
                         class="col-span-2"
                         data-test="finding-field"
                       >
-                        <span class="text-base-content/50">Field:</span>
+                        <span class="text-base-content/50">{{ $t('security.scanReport.finding.fieldLabel') }}</span>
                         <code class="ml-1 bg-base-300 px-1 rounded break-all">{{ displayFieldPath(field.path) }}</code>
                         <span v-if="field.checks.length" class="ml-1 text-base-content/50">({{ displayFieldPath(field.checks.join(', ')) }})</span>
                       </div>
@@ -437,7 +437,7 @@
                         class="col-span-2"
                         data-test="finding-field"
                       >
-                        <span class="text-base-content/50">Field:</span>
+                        <span class="text-base-content/50">{{ $t('security.scanReport.finding.fieldLabel') }}</span>
                         <code class="ml-1 bg-base-300 px-1 rounded break-all">{{ displayFieldPath(field.path) }}</code>
                         <span v-if="field.checks.length" class="ml-1 text-base-content/50">({{ displayFieldPath(field.checks.join(', ')) }})</span>
                       </div>

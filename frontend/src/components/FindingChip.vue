@@ -13,7 +13,7 @@
     :data-test="`finding-chip-${state}`"
     class="badge badge-sm gap-1 shrink-0"
     :class="[presentation.badgeClass, expandable ? 'cursor-pointer hover:brightness-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2' : '']"
-    :title="expandable ? `${presentation.title} Select to see what it found.` : presentation.title"
+    :title="expandable ? `${presentation.title} ${t('misc.findingChip.selectToSee')}` : presentation.title"
     @click="expandable && emit('toggle')"
   >
     <span v-if="state === 'scanning'" class="loading loading-spinner loading-xs" aria-hidden="true"></span>
