@@ -1281,16 +1281,15 @@
             <!-- Services (config "services") this server waits for: depends_on. -->
             <div v-if="!isTenant && dependsOnChoices.length" class="card bg-base-100 shadow-sm" data-test="server-depends-on">
               <div class="card-body py-4">
-                <h3 class="card-title text-base">Services</h3>
-                <p class="text-xs text-base-content/60">
-                  Helper processes this server needs. It connects only once they are ready and disconnects when one stops.
-                  Manage the services themselves on the <router-link to="/services" class="link">Services</router-link> page.
-                </p>
+                <h3 class="card-title text-base">{{ $t('servers.detail.config.servicesTitle') }}</h3>
+                <i18n-t keypath="servers.detail.config.servicesIntro" tag="p" class="text-xs text-base-content/60">
+                  <template #link><router-link to="/services" class="link">{{ $t('nav.services') }}</router-link></template>
+                </i18n-t>
                 <div class="flex flex-wrap gap-x-4 gap-y-1 mt-1">
                   <label v-for="dep in dependsOnChoices" :key="dep.name" class="label cursor-pointer gap-2 justify-start">
                     <input type="checkbox" class="checkbox checkbox-sm" :checked="dep.checked" :disabled="kvPatchInFlight" :data-test="`server-depends-on-${dep.name}`" @change="toggleDependsOn(dep.name)" />
                     <span class="font-mono text-sm">{{ dep.name }}</span>
-                    <span v-if="servicesStore.loaded && !dep.exists" class="text-xs text-error">no such service</span>
+                    <span v-if="servicesStore.loaded && !dep.exists" class="text-xs text-error">{{ $t('servers.facts.noSuchService') }}</span>
                   </label>
                 </div>
               </div>

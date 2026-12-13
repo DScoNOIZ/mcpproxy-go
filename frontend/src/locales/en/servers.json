@@ -505,6 +505,8 @@
       "kv": {
         "valuePlaceholder": "value (literal or {'${keyring:name}'})"
       },
+      "servicesTitle": "Services",
+      "servicesIntro": "Helper processes this server needs. It connects only once they are ready and disconnects when one stops. Manage the services themselves on the {link} page.",
       "isolation": {
         "title": "Docker Isolation Overrides",
         "isolation": "Isolation",

@@ -103,7 +103,9 @@
       "locationTitle": "Show these words in the tool description",
       "source": "Source:",
       "sources": "Sources:",
-      "viewAdvisory": "View Advisory Details →"
+      "viewAdvisory": "View Advisory Details →",
+      "fromCardTitle": "The finding opened from the tool card",
+      "fieldLabel": "Field:"
     },
     "supply": {
       "inProgressTitle": "Supply Chain Audit",
@@ -169,7 +171,8 @@
       "rugPull": "Rug Pull Detection",
       "maliciousCode": "Malicious Code",
       "uncategorized": "Other Findings"
-    }
+    },
+    "highlightedFromCard": "The finding opened from the tool card is highlighted below."
   },
   "view": {
     "title": "Security",

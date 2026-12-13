@@ -2,13 +2,22 @@
   "description": {
     "noDescription": "No description available",
     "textOmitted": "text omitted",
-    "staleAll": "Description changed since the last scan — highlights hidden.",
-    "stalePartial": "Description changed since the last scan — {count} flagged passage could not be located. | Description changed since the last scan — {count} flagged passages could not be located.",
+    "staleAll": "{label} changed since the last scan — highlights hidden.",
+    "stalePartial": "{label} changed since the last scan — {count} flagged passage could not be located. | {label} changed since the last scan — {count} flagged passages could not be located.",
     "showExcerpt": "Show excerpt around findings",
     "showFull": "Show full description",
     "hiddenMarks": "+{count} more match not marked | +{count} more matches not marked",
     "dangerousFinding": "Dangerous finding {rules}:",
-    "warningFinding": "Warning finding {rules}:"
+    "warningFinding": "Warning finding {rules}:",
+    "labelDescription": "Description",
+    "labelField": "This field",
+    "findingDangerous": "Dangerous",
+    "findingReview": "Review",
+    "findingOpenReport": "Open in scan report",
+    "findingFoundIn": "Found in",
+    "findingMarkedAbove": "(marked above)",
+    "findingUnavailable": "(this field is not part of the tool list; see the scan report)",
+    "findingMatched": "Matched:"
   },
   "exceptions": {
     "openReview": "{title}. Open this server's review"
