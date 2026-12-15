@@ -88,8 +88,7 @@ func capPromptResultSize(result *mcp.GetPromptResult, limit int, logger *zap.Log
 // non-quarantined upstream client. Each returned prompt's Name is rewritten
 // to "serverName:promptName" so a subsequent GetPrompt call can be routed
 // back to the right server. A per-client failure is logged and that client
-// is skipped; the rest of the aggregation proceeds. A sleeping server is not
-// skipped: it contributes its retained prompts (Spec 144 FR-016).
+// is skipped; the rest of the aggregation proceeds.
 func (m *Manager) ListPrompts(ctx context.Context) ([]mcp.Prompt, error) {
 	type clientSnapshot struct {
 		id          string
@@ -125,23 +124,13 @@ func (m *Manager) ListPrompts(ctx context.Context) ([]mcp.Prompt, error) {
 	var allPrompts []mcp.Prompt
 	for _, snapshot := range snapshots {
 		c := snapshot.client
-		if c == nil || !snapshot.enabled || snapshot.quarantined {
-			continue
-		}
-		if !c.IsConnected() {
-			// Spec 144 FR-016: a sleeping server keeps its last published
-			// prompts in the aggregate listing. The disconnect is intentional,
-			// so serve the retained copy instead of dropping them (which the
-			// servers.changed fired by the sleep would otherwise publish).
-			if m.serverIsSleeping(snapshot.name) {
-				allPrompts = append(allPrompts, m.retainedPromptsFor(snapshot.name)...)
-			}
+		if c == nil || !snapshot.enabled || snapshot.quarantined || !c.IsConnected() {
 			continue
 		}
 
 		prompts, err := c.ListPrompts(ctx)
 		if err != nil {
-			m.logger().Warn("Failed to list prompts from client",
+			m.logger.Warn("Failed to list prompts from client",
 				zap.String("id", snapshot.id),
 				zap.String("server", snapshot.name),
 				zap.Error(err))
@@ -152,7 +141,7 @@ func (m *Manager) ListPrompts(ctx context.Context) ([]mcp.Prompt, error) {
 		// not be able to advertise 100k prompts and dominate the aggregated
 		// surface. No silent drop — the excess is logged.
 		if len(prompts) > maxPromptsPerServer {
-			m.logger().Warn("upstream server advertised more prompts than the per-server cap; extra dropped",
+			m.logger.Warn("upstream server advertised more prompts than the per-server cap; extra dropped",
 				zap.String("server", snapshot.name),
 				zap.Int("advertised", len(prompts)),
 				zap.Int("cap", maxPromptsPerServer),
@@ -163,15 +152,13 @@ func (m *Manager) ListPrompts(ctx context.Context) ([]mcp.Prompt, error) {
 		for i := range prompts {
 			prompts[i].Name = snapshot.name + ":" + prompts[i].Name
 		}
-		// Retain the prefixed copy for the next sleep window of this server.
-		m.retainPrompts(snapshot.name, prompts)
 		allPrompts = append(allPrompts, prompts...)
 	}
 
 	// Finding F12 (P2): total aggregated prompt-count cap as a backstop across
 	// all servers. Logged, never silent.
 	if len(allPrompts) > maxAggregatedPrompts {
-		m.logger().Warn("aggregated upstream prompt count exceeded cap; extra prompts dropped",
+		m.logger.Warn("aggregated upstream prompt count exceeded cap; extra prompts dropped",
 			zap.Int("total", len(allPrompts)),
 			zap.Int("cap", maxAggregatedPrompts),
 			zap.Int("dropped", len(allPrompts)-maxAggregatedPrompts))
@@ -179,24 +166,6 @@ func (m *Manager) ListPrompts(ctx context.Context) ([]mcp.Prompt, error) {
 	}
 
 	return allPrompts, nil
-}
-
-// retainPrompts stores one server's prefixed prompt list for its next sleep
-// window. In memory only: a restart re-lists every server at its first start.
-func (m *Manager) retainPrompts(serverName string, prompts []mcp.Prompt) {
-	m.retainedPromptsMu.Lock()
-	defer m.retainedPromptsMu.Unlock()
-	if m.retainedPrompts == nil {
-		m.retainedPrompts = make(map[string][]mcp.Prompt)
-	}
-	m.retainedPrompts[serverName] = append([]mcp.Prompt(nil), prompts...)
-}
-
-// retainedPromptsFor returns a copy of the last listed prompts of serverName.
-func (m *Manager) retainedPromptsFor(serverName string) []mcp.Prompt {
-	m.retainedPromptsMu.Lock()
-	defer m.retainedPromptsMu.Unlock()
-	return append([]mcp.Prompt(nil), m.retainedPrompts[serverName]...)
 }
 
 // GetPrompt resolves a colon-qualified "serverName:promptName" and forwards
@@ -246,17 +215,24 @@ func (m *Manager) GetPrompt(ctx context.Context, name string, args map[string]st
 		return nil, fmt.Errorf("server %s is quarantined", serverName)
 	}
 
-	// Idle-sleep activity and in-flight bookkeeping are stamped inside
-	// managed.Client.GetPrompt, in the client's own dispatch, so every route
-	// that reaches the upstream counts. The wake path below still stamps
-	// activity in tryReconnectOnUse, before the reconnect.
+	// Cover the full call, including the
+	// reconnect-on-use window below, so a reconcile tick cannot sleep this
+	// server while a prompt wake is in progress. The deferred end runs on
+	// every refusal path too.
+	targetClient.BeginCall()
+	defer targetClient.EndCall()
 
-	// Finding F15: match CallTool's recovery for a disconnected server. A
-	// sleeping server is woken regardless of reconnect_on_use (the one wake
-	// helper decides), and a server down for another reason keeps the
-	// reconnect_on_use meaning. The Enabled/Quarantined guards above run
-	// first, so a quarantined server still returns "quarantined" and is
-	// never reconnected here.
+	// Stamp the activity edge for every prompt call, before the
+	// disconnected-state branch, exactly as callTool does. The shared
+	// tryReconnectOnUse helper stamps again on the wake path and emits the
+	// "server woken on use" log with reason=reconnect_on_use.
+	targetClient.NoteActivity()
+
+	// Finding F15: match CallTool's reconnect-on-use recovery. A disconnected
+	// server with reconnect_on_use:true is recovered before the call instead of
+	// failing prompts/get outright (the divergence this fixes). The
+	// Enabled/Quarantined guards above run first, so a quarantined server still
+	// returns "quarantined" and is never reconnected here.
 	if !targetClient.IsConnected() {
 		state := targetClient.GetState()
 		if targetClient.IsConnecting() {
@@ -277,6 +253,6 @@ func (m *Manager) GetPrompt(ctx context.Context, name string, args map[string]st
 
 	// Finding F12 (P2): cap the size of forwarded prompt message text. Prompts
 	// have no read_cache pagination, so oversized text is truncated in place.
-	capPromptResultSize(result, maxPromptResultChars, m.logger(), serverName, promptName)
+	capPromptResultSize(result, maxPromptResultChars, m.logger, serverName, promptName)
 	return result, nil
 }

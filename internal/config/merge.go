@@ -372,23 +372,15 @@ func MergeServerConfig(base, patch *ServerConfig, opts MergeOptions) (*ServerCon
 		merged.InitTimeout = &it
 	}
 
-	// IdleSleepTimeout (Spec 144 FR-033/FR-037): absent = keep, explicit null
-	// = clear, value = set. A plain nil pointer cannot say "clear", so the MCP
-	// door carries an explicit null as a remove marker (like env/headers
-	// keys). The base value is already carried by CopyServerConfig.
-	if opts.ShouldRemove("idle_sleep_timeout") {
-		if base.IdleSleepTimeout != nil {
-			if diff != nil {
-				diff.Removed = append(diff.Removed, "idle_sleep_timeout")
-			}
-			merged.IdleSleepTimeout = nil
+	// WakeTimeout (sleep wake budget): same tri-state patch semantics as
+	// InitTimeout — a non-nil pointer sets/replaces the override, nil keeps the
+	// base value already carried by CopyServerConfig.
+	if patch.WakeTimeout != nil {
+		wt := *patch.WakeTimeout
+		if diff != nil && (base.WakeTimeout == nil || *base.WakeTimeout != wt) {
+			diff.Modified["wake_timeout"] = FieldChange{Path: "wake_timeout", From: base.WakeTimeout, To: patch.WakeTimeout}
 		}
-	} else if patch.IdleSleepTimeout != nil {
-		v := *patch.IdleSleepTimeout
-		if diff != nil && (base.IdleSleepTimeout == nil || *base.IdleSleepTimeout != v) {
-			diff.Modified["idle_sleep_timeout"] = FieldChange{Path: "idle_sleep_timeout", From: base.IdleSleepTimeout, To: patch.IdleSleepTimeout}
-		}
-		merged.IdleSleepTimeout = &v
+		merged.WakeTimeout = &wt
 	}
 
 	// ExposePrompts: same tri-state patch semantics as InitTimeout — a
@@ -644,6 +636,7 @@ func CopyServerConfig(src *ServerConfig) *ServerConfig {
 		Updated:                  src.Updated,
 		LauncherWaitTimeout:      src.LauncherWaitTimeout,
 		ReconnectOnUse:           src.ReconnectOnUse,
+		IdleSleepMode:            src.IdleSleepMode,
 		SourceRegistryID:         src.SourceRegistryID,
 		SourceRegistryProvenance: src.SourceRegistryProvenance,
 		ToonOutput:               src.ToonOutput,
@@ -701,11 +694,32 @@ func CopyServerConfig(src *ServerConfig) *ServerConfig {
 		it := *src.InitTimeout
 		dst.InitTimeout = &it
 	}
-	// Idle-sleep override: copy the pointer by value so a snapshot never
-	// shares mutable state with the live config.
+	if src.WakeTimeout != nil {
+		wt := *src.WakeTimeout
+		dst.WakeTimeout = &wt
+	}
+
+	// Idle-sleep overrides: copy pointers by value so a snapshot
+	// never shares mutable state with the live config. Warm windows contain
+	// only strings, so a value copy of each element is a full deep copy.
 	if src.IdleSleepTimeout != nil {
 		v := *src.IdleSleepTimeout
 		dst.IdleSleepTimeout = &v
+	}
+	if src.MaxLifetime != nil {
+		v := *src.MaxLifetime
+		dst.MaxLifetime = &v
+	}
+	if src.IdleSleepMin != nil {
+		v := *src.IdleSleepMin
+		dst.IdleSleepMin = &v
+	}
+	if src.IdleSleepMax != nil {
+		v := *src.IdleSleepMax
+		dst.IdleSleepMax = &v
+	}
+	if src.IdleSleepWarmWindows != nil {
+		dst.IdleSleepWarmWindows = append([]IdleWarmWindow(nil), src.IdleSleepWarmWindows...)
 	}
 
 	// Per-server concurrency overrides (spec 093): tri-state pointers copied by

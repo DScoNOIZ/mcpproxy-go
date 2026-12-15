@@ -63,75 +63,6 @@ func TestIdleSleep_ConnectAllStillRetriesAwakeClient(t *testing.T) {
 	assert.NotNil(t, client.GetLastError(), "an awake client is still retried")
 }
 
-// Docker recovery (ForceReconnectAll) carries no wake authority: a sleeping
-// server is skipped before the Docker filter, and the same row without the
-// marker falls through to it (proving the skip is driven by the marker).
-func TestIdleSleep_ForceReconnectAllSkipsSleepingServer(t *testing.T) {
-	m, _ := createTestManagerWithClient(t, idleSleepCfg("sleepy", true))
-
-	m.SetSleepingChecker(func(name string) bool { return name == "sleepy" })
-	asleep := m.ForceReconnectAll("docker_recovered")
-	assert.Equal(t, "sleeping", asleep.SkippedServers["sleepy"])
-	assert.Zero(t, asleep.AttemptedServers, "a sleeper is never attempted")
-
-	m.SetSleepingChecker(func(string) bool { return false })
-	awake := m.ForceReconnectAll("docker_recovered")
-	assert.Equal(t, "not a Docker server", awake.SkippedServers["sleepy"],
-		"without the marker the row reaches the ordinary Docker filter")
-}
-
-// A sleeping server keeps its last published prompts in the aggregate: the
-// servers.changed a sleep fires must not drop them (Spec 144 FR-016).
-func TestIdleSleep_ListPromptsKeepsSleepingServerPrompts(t *testing.T) {
-	m := newTestManager(t)
-	addConnectedTestServer(t, m, "p", "prompt-srv", "greet")
-
-	first, err := m.ListPrompts(context.Background())
-	require.NoError(t, err)
-	require.Len(t, first, 1)
-	require.Equal(t, "prompt-srv:greet", first[0].Name)
-
-	client, ok := m.GetClient("p")
-	require.True(t, ok)
-	require.NoError(t, client.Disconnect())
-
-	m.SetSleepingChecker(func(name string) bool { return name == "prompt-srv" })
-	second, err := m.ListPrompts(context.Background())
-	require.NoError(t, err)
-	require.Len(t, second, 1, "the sleeper's retained prompt stays in the aggregate")
-	assert.Equal(t, "prompt-srv:greet", second[0].Name)
-
-	// Control: a genuinely disconnected (not sleeping) server is still skipped.
-	m.SetSleepingChecker(func(string) bool { return false })
-	third, err := m.ListPrompts(context.Background())
-	require.NoError(t, err)
-	assert.Empty(t, third)
-}
-
-// The wake log names the route's real target (the tool), not a fixed string
-// borrowed from another dispatch path.
-func TestIdleSleep_WakeLogNamesTheToolTarget(t *testing.T) {
-	m, server, fresh := connectWakeFixture(t)
-	client, ok := m.GetClient(server)
-	require.True(t, ok)
-	rec := approvalRecordFor(server, fresh)
-
-	core, logs := observer.New(zap.InfoLevel)
-	m.SetLoggerForTest(zap.New(core))
-
-	require.NoError(t, client.Disconnect())
-	m.SetSleepingChecker(func(name string) bool { return name == server })
-
-	_, _, err := m.WakeToolIfSleeping(context.Background(), server, fresh.Name, rec)
-	require.NoError(t, err)
-
-	var target string
-	for _, entry := range logs.FilterMessage("wake: attempting synchronous reconnect").All() {
-		target, _ = entry.ContextMap()["target"].(string)
-	}
-	assert.Equal(t, fresh.Name, target, "the wake log names the real tool")
-}
-
 // WakeOnUse must honor the sleeping predicate itself, so an
 // erroring/backing-off server is never woken just because it is disconnected.
 func TestIdleSleep_WakeOnUseHonorsSleepingPredicate(t *testing.T) {
@@ -145,19 +76,21 @@ func TestIdleSleep_WakeOnUseHonorsSleepingPredicate(t *testing.T) {
 	assert.False(t, client.IsConnected())
 }
 
-// The activity clock now lives in the managed client's own dispatch, so a call
-// refused before that dispatch (reconnect_on_use off, client disconnected)
-// never moves it. The wake path stamps separately, covered below.
-func TestIdleSleep_RefusedPredispatchCallLeavesClockUntouched(t *testing.T) {
+func TestIdleSleep_ActivityStampMovesOnToolCall(t *testing.T) {
 	m, client := createTestManagerWithClient(t, idleSleepCfg("idle-sleep", false))
 	client.StateManager.SetError(fmt.Errorf("connection lost"))
 	require.True(t, client.LastActivity().IsZero(), "fixture: no stamp before first call")
 
 	_, err := m.CallTool(context.Background(), "idle-sleep:any_tool", nil)
 	require.Error(t, err, "reconnect_on_use is off, so the call stays refused")
-	assert.True(t, client.LastActivity().IsZero(),
-		"a call refused before the managed dispatch never moves the idle clock")
+	first := client.LastActivity()
+	require.False(t, first.IsZero(), "a refused-but-dispatched tool call must still stamp activity")
 	assert.Zero(t, client.InFlightCalls(), "a pre-dispatch refusal never enters the in-flight window")
+
+	time.Sleep(5 * time.Millisecond)
+	_, err = m.CallTool(context.Background(), "idle-sleep:any_tool", nil)
+	require.Error(t, err)
+	assert.True(t, client.LastActivity().After(first), "a later call must advance the stamp")
 }
 
 func TestIdleSleep_InFlightBracketsBlockingToolCallAndAgeWindow(t *testing.T) {
@@ -251,8 +184,7 @@ func TestIdleSleep_PinnedCallStillRefusesDisconnectedClient(t *testing.T) {
 	_, err := m.CallToolOnEpoch(context.Background(), "idle-sleep:any_tool", nil, epoch)
 	require.ErrorIs(t, err, managed.ErrConnectionGenerationChanged,
 		"activity stamping must not reintroduce a pinned reconnect")
-	assert.True(t, client.LastActivity().IsZero(),
-		"a pinned call refused before the managed dispatch does not stamp activity")
+	assert.False(t, client.LastActivity().IsZero(), "even a refused pinned call stamps activity")
 	assert.Zero(t, client.InFlightCalls())
 }
 
@@ -301,9 +233,7 @@ func idleSleepSnapshotViaAdapterReadPath(m *Manager) map[string]*idleSleepStateS
 }
 
 func TestIdleSleep_LastActivityVisibleToSupervisorAdapterReadPath(t *testing.T) {
-	// reconnect_on_use makes the refused call go through the wake branch, which
-	// stamps activity before the (here failing) reconnect.
-	m, client := createTestManagerWithClient(t, idleSleepCfg("idle-sleep", true))
+	m, client := createTestManagerWithClient(t, idleSleepCfg("idle-sleep", false))
 	client.StateManager.SetError(fmt.Errorf("connection lost"))
 
 	before := idleSleepSnapshotViaAdapterReadPath(m)["idle-sleep"]
@@ -320,41 +250,14 @@ func TestIdleSleep_LastActivityVisibleToSupervisorAdapterReadPath(t *testing.T) 
 	assert.Zero(t, after.InFlight)
 }
 
-// A sleeping server wakes even with reconnect_on_use=false: the flag does not
-// gate a sleeping wake (spec 144 "Kept for v1").
-func TestIdleSleep_SleepingServerWakesWithoutReconnectOnUse(t *testing.T) {
-	t.Setenv("MCPPROXY_DISABLE_OAUTH", "true")
-	tmpDir := t.TempDir()
-	db, err := storage.NewBoltDB(tmpDir, zap.NewNop().Sugar())
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = db.Close() })
+func TestIdleSleep_NoWakeWhenReconnectOnUseDisabled(t *testing.T) {
+	m, client := createTestManagerWithClient(t, idleSleepCfg("idle-sleep", false))
+	client.StateManager.SetError(fmt.Errorf("connection lost"))
 
-	m := NewManager(zap.NewNop(), &config.Config{DataDir: tmpDir}, db, secret.NewTestWildcardResolver(), nil)
-	t.Cleanup(func() { m.DisconnectAll() })
-
-	fixture := servertest.NewTestStreamableHTTPServer(newTestPromptUpstreamServer(t, "wake"))
-	t.Cleanup(func() { closeHTTPFixture(fixture) })
-
-	cfg := &config.ServerConfig{
-		Name: "wake", Enabled: true, Protocol: "streamable-http",
-		URL: fixture.URL, ReconnectOnUse: false,
-	}
-	require.NoError(t, m.AddServerConfig("wake", cfg))
-	client, ok := m.GetClient("wake")
-	require.True(t, ok)
-
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	require.NoError(t, client.Connect(ctx))
-	require.NoError(t, client.Disconnect(), "simulate sleep: process down, record retained")
-	m.SetSleepingChecker(func(name string) bool { return name == "wake" })
-	before := client.LastActivity()
-
-	result, err := m.GetPrompt(ctx, "wake:wake", nil)
-	require.NoError(t, err)
-	require.NotNil(t, result)
-	assert.True(t, client.IsConnected(), "the sleeping server wakes without reconnect_on_use")
-	assert.False(t, client.LastActivity().Before(before))
+	_, ok := m.tryReconnectOnUse(context.Background(), client, "idle-sleep", "any_tool")
+	assert.False(t, ok)
+	assert.False(t, client.IsConnected(), "a sleeping server with reconnect_on_use=false stays asleep")
+	assert.True(t, client.ConnectedSince().IsZero())
 }
 
 func TestIdleSleep_PromptWakeLogsReasonAndStampsActivity(t *testing.T) {
@@ -441,13 +344,7 @@ func reconnectWindowFixture(t *testing.T) (*Manager, *managed.Client) {
 	return m, client
 }
 
-// The wake window is protected by the ACTIVITY edge, not the in-flight count:
-// in-flight now brackets only the managed dispatch (CallTool, CallToolOnEpoch,
-// GetPrompt, ReadResource). This pins that the reshape did not lose the "do not
-// sleep a server that is being woken" protection: the request stamps activity
-// before the reconnect, while in-flight stays zero because nothing is
-// dispatched yet.
-func TestIdleSleep_WakeWindowStampsActivityWithoutInFlight(t *testing.T) {
+func TestIdleSleep_BeginCallCoversWholeCall(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		invoke func(*Manager, context.Context) error
@@ -463,18 +360,22 @@ func TestIdleSleep_WakeWindowStampsActivityWithoutInFlight(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m, client := reconnectWindowFixture(t)
-			before := client.LastActivity()
 
 			ctx, cancel := context.WithTimeout(context.Background(), 700*time.Millisecond)
 			defer cancel()
 			done := make(chan error, 1)
 			go func() { done <- tc.invoke(m, ctx) }()
 
-			require.Eventually(t, func() bool { return client.LastActivity().After(before) },
-				600*time.Millisecond, 5*time.Millisecond,
-				"the wake request must stamp activity before the reconnect")
-			assert.Zero(t, client.InFlightCalls(),
-				"the reconnect window is not a dispatch: in-flight stays zero")
+			observed := false
+			deadline := time.Now().Add(600 * time.Millisecond)
+			for time.Now().Before(deadline) {
+				if client.InFlightCalls() > 0 {
+					observed = true
+					break
+				}
+				time.Sleep(5 * time.Millisecond)
+			}
+			require.True(t, observed, "in-flight must be visible during reconnect_on_use, before dispatch")
 
 			select {
 			case err := <-done:
@@ -483,6 +384,41 @@ func TestIdleSleep_WakeWindowStampsActivityWithoutInFlight(t *testing.T) {
 				t.Fatal("call did not return after the reconnect context expired")
 			}
 			assert.Zero(t, client.InFlightCalls(), "the deferred EndCall must run on the refusal path")
+			assert.False(t, client.LastActivity().IsZero(), "the wake still stamps activity")
+		})
+	}
+}
+
+// A failed wake must name the resolved budget, and the per-server override
+// must win over the global one. The budget is read live from globalConfig.
+func TestIdleSleep_WakeFailureNamesResolvedBudget(t *testing.T) {
+	dur := func(d time.Duration) *config.Duration {
+		v := config.Duration(d)
+		return &v
+	}
+	for _, tc := range []struct {
+		name       string
+		global     *config.Duration
+		server     *config.Duration
+		wantBudget string
+	}{
+		{"default", nil, nil, "1m0s"},
+		{"global", dur(2 * time.Second), nil, "2s"},
+		{"server overrides global", dur(2 * time.Second), dur(3 * time.Second), "3s"},
+		{"explicit zero uses default", dur(2 * time.Second), dur(0), "1m0s"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := idleSleepCfg("idle-sleep", true)
+			cfg.WakeTimeout = tc.server
+			m, client := createTestManagerWithClient(t, cfg)
+			m.globalConfig.Store(&config.Config{WakeTimeout: tc.global})
+			client.StateManager.SetError(fmt.Errorf("connection refused"))
+
+			_, err := m.CallTool(context.Background(), "idle-sleep:any_tool", nil)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "not connected (asleep)")
+			assert.Contains(t, err.Error(), "did not wake within "+tc.wantBudget)
+			assert.Contains(t, err.Error(), "connection refused")
 		})
 	}
 }
@@ -500,39 +436,4 @@ func TestIdleSleep_WakeFailureKeepsOAuthEnrichment(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "requires OAuth authentication")
 	assert.NotContains(t, err.Error(), "did not wake within")
-}
-
-// prompts/get dispatches through managed.Client.GetPrompt, so the idle clock
-// must move even though the manager no longer stamps per route.
-func TestIdleSleep_PromptDispatchStampsActivity(t *testing.T) {
-	m := newTestManager(t)
-	addConnectedTestServer(t, m, "p", "prompt-srv", "greet")
-	client, ok := m.GetClient("p")
-	require.True(t, ok)
-	time.Sleep(time.Millisecond)
-	before := client.LastActivity()
-
-	_, err := m.GetPrompt(context.Background(), "prompt-srv:greet", nil)
-	require.NoError(t, err)
-	assert.True(t, client.LastActivity().After(before),
-		"prompts/get must stamp activity inside the managed dispatch")
-	assert.Zero(t, client.InFlightCalls(), "the deferred EndCall must clear the count")
-}
-
-// resources/read dispatches through managed.Client.ReadResource, which the
-// server layer reaches directly, so this route used to bypass every manager
-// stamp.
-func TestIdleSleep_ResourceReadStampsActivity(t *testing.T) {
-	m := newTestManager(t)
-	addConnectedResourceServer(t, m, "r", &config.ServerConfig{Name: "res-srv", Enabled: true}, 1)
-	client, ok := m.GetClient("r")
-	require.True(t, ok)
-	time.Sleep(time.Millisecond)
-	before := client.LastActivity()
-
-	_, err := m.ReadResource(context.Background(), "res-srv", "file:///doc0.md")
-	require.NoError(t, err)
-	assert.True(t, client.LastActivity().After(before),
-		"resources/read must stamp activity inside the managed dispatch")
-	assert.Zero(t, client.InFlightCalls(), "the deferred EndCall must clear the count")
 }

@@ -3,6 +3,7 @@ import type { ProfileConfig, ProfileList, ProfileView, ProfileWriteResult, Profi
 import type { ServerRenameResult, ServiceConfig, ServiceImageInfo, ServiceView, RemoteOAuthStatus, RemoteClient, RemoteSignInRequest, RemoteClientCreate } from '@/types/api'
 
 import { joinHoldEvidence, type HoldEvidenceSource } from '@/utils/holdEvidence'
+import { i18n } from '@/i18n'
 
 // Event types for API service
 export interface APIAuthEvent {
@@ -300,7 +301,7 @@ class APIService {
       console.error('API request failed:', error)
       return {
         success: false,
-        error: error instanceof Error ? error.message : 'Unknown error',
+        error: error instanceof Error ? error.message : i18n.global.t('errors.api.unknownError'),
         // Spec 125: the stable error_code of the body, when it had one.
         ...(errorCode ? { errorCode } : {}),
       }
@@ -332,7 +333,7 @@ class APIService {
     try {
       response = await fetch(`${this.baseUrl}${endpoint}`, { ...options, headers })
     } catch (err) {
-      throw new ApiError(0, {}, err instanceof Error ? err.message : 'Network error')
+      throw new ApiError(0, {}, err instanceof Error ? err.message : i18n.global.t('errors.api.networkError'))
     }
     if (!response.ok) {
       const body = await response.json().catch(() => ({}))

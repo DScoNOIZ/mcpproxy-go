@@ -80,17 +80,6 @@ type Server struct {
 	// Omitted for awake servers, so existing payloads keep
 	// their shape; retained tools remain visible on REST/MCP surfaces.
 	Sleeping bool `json:"sleeping,omitempty"`
-	// IdleSleepTimeout mirrors config.ServerConfig.IdleSleepTimeout (Spec 144
-	// FR-036): the RAW per-server override exactly as configured. Omitted when
-	// unset, so "absent stays absent" on the read surface. PATCH/POST accept it
-	// via AddServerRequest.
-	IdleSleepTimeout *config.Duration `json:"idle_sleep_timeout,omitempty" swaggertype:"string"`
-	// IdleSleepTimeoutEffective is the RESOLVED timeout after per-server →
-	// global → built-in default precedence (Spec 144 FR-036), always present on
-	// an enriched payload. IdleSleepTimeoutSource says which layer supplied it:
-	// "server", "global" or "default".
-	IdleSleepTimeoutEffective *config.Duration `json:"idle_sleep_timeout_effective,omitempty" swaggertype:"string"`
-	IdleSleepTimeoutSource    string           `json:"idle_sleep_timeout_source,omitempty"`
 	// AutoApproveToolChanges mirrors config.ServerConfig.AutoApproveToolChanges
 	// (MCP-2930): the per-server intent to auto-approve new/changed tools past
 	// the trust baseline. Tri-state *bool — nil means "never set" (omitted from
@@ -1395,12 +1384,6 @@ type GetConfigResponse struct {
 	// sets ("listen", "audit_log.enabled"); every other setting is at its
 	// default. Lets a UI mark the settings the user changed.
 	FileKeys []string `json:"file_keys,omitempty"`
-	// IdleSleepTimeoutEffective and IdleSleepTimeoutSource report the RESOLVED
-	// global idle-sleep timeout and its layer (Spec 144 FR-036): "global" when
-	// the config document sets idle_sleep_timeout, "default" when it does not.
-	// The raw value stays in Config (absent when unset).
-	IdleSleepTimeoutEffective *config.Duration `json:"idle_sleep_timeout_effective,omitempty" swaggertype:"string"`
-	IdleSleepTimeoutSource    string           `json:"idle_sleep_timeout_source,omitempty"`
 }
 
 // ValidateConfigRequest is the request for POST /api/v1/config/validate
@@ -1647,15 +1630,13 @@ type HealthStatus struct {
 
 	// Status is the ONE status vocabulary rendered as text on every surface
 	// (Web UI, macOS, tray, CLI) — Spec 109 FR-010/FR-011. Values: "ready",
-	// "sleeping", "connecting", "sign_in_required", "needs_review",
-	// "needs_secret", "needs_config", "error", "disabled". Unlike Level (a
-	// severity signal for badge/tray coloring only), no renderer may print
-	// Level as text.
+	// "connecting", "sign_in_required", "needs_review", "needs_secret",
+	// "needs_config", "error", "disabled". Unlike Level (a severity signal for
+	// badge/tray coloring only), no renderer may print Level as text.
 	Status string `json:"status"`
 
-	// Usable reports whether the server can currently serve tool calls: true
-	// for Status "ready", and for "sleeping" (Spec 144 FR-025: it is stopped on
-	// purpose and the next call wakes it).
+	// Usable reports whether the server can currently serve tool calls. True
+	// only when Status == "ready".
 	Usable bool `json:"usable"`
 
 	// Actions lists every applicable next step in priority order (FR-012):

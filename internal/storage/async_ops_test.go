@@ -381,12 +381,7 @@ func TestSaveServerSyncFieldCoverage(t *testing.T) {
 		// PATCH): applyServerUpdates reads it to delete the oauth block. It
 		// describes the update, not the server, so it is deliberately NOT
 		// persisted; the stored result is simply OAuth == nil.
-		"oauthRemoved": true,
-		// idleSleepRemoved marks a partial update that CLEARS the per-server
-		// idle-sleep override (an explicit null on REST PATCH, Spec 144 FR-037).
-		// A nil IdleSleepTimeout alone means "leave unchanged", so the clear
-		// needs its own bit, exactly like oauthRemoved. Never decoded or persisted.
-		"idleSleepRemoved":     true,
+		"oauthRemoved":         true,
 		"ExposePrompts":        true, // persisted to BBolt so the per-server override survives restarts
 		"ExposeResources":      true, // Spec 139: persisted to BBolt so excluding a server from resources survives restarts
 		"ExposeSkills":         true, // Spec 125: persisted to BBolt so excluding a server from skills survives restarts
@@ -394,10 +389,20 @@ func TestSaveServerSyncFieldCoverage(t *testing.T) {
 		"ClientFeatures":       true, // #1964: persisted to BBolt so a server's granted client features survive restarts
 		"ForwardHeaders":       true, // Spec 112: persisted to BBolt so the header-forwarding allowlist survives restarts and SaveConfiguration rebuilds
 		"DependsOn":            true, // persisted to BBolt so a server keeps waiting for its services after restarts and SaveConfiguration rebuilds
-		// The idle-sleep timeout round-trips through BBolt so a
-		// SaveConfiguration rebuild cannot drop it. JSON tags in both
-		// config.ServerConfig and UpstreamRecord: idle_sleep_timeout.
-		"IdleSleepTimeout": true,
+		// Idle-sleep settings round-trip through BBolt so a
+		// SaveConfiguration rebuild cannot drop them. JSON tags in both
+		// config.ServerConfig and UpstreamRecord: idle_sleep_timeout,
+		// max_lifetime, idle_sleep_mode, idle_sleep_min, idle_sleep_max,
+		// idle_sleep_warm_windows.
+		"IdleSleepTimeout":     true,
+		"MaxLifetime":          true,
+		"IdleSleepMode":        true,
+		"IdleSleepMin":         true,
+		"IdleSleepMax":         true,
+		"IdleSleepWarmWindows": true,
+		// Addendum: the wake budget must survive SaveConfiguration
+		// rebuilds together with the other idle-sleep fields.
+		"WakeTimeout": true,
 	}
 
 	// Get all fields from ServerConfig
@@ -443,10 +448,6 @@ func TestSaveServerSyncFieldCoverage(t *testing.T) {
 		}
 		if fieldName == "oauthRemoved" {
 			// Write-only update flag, never persisted (see above)
-			continue
-		}
-		if fieldName == "idleSleepRemoved" {
-			// Write-only update flag for clearing idle sleep timeout, never persisted (see above)
 			continue
 		}
 		if !upstreamFields[fieldName] {

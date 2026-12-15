@@ -240,17 +240,6 @@ func DetectConfigChanges(oldCfg, newCfg *config.Config) *ConfigApplyResult {
 		result.ChangedFields = append(result.ChangedFields, "anonymous_profile")
 	}
 
-	// Default upstream OAuth callback origin (issue #2253 — hot-reloadable).
-	// ApplyConfig pushes it to every running upstream client
-	// (Manager.SetGlobalConfig → core.SetDefaultOAuthCallbackBaseURL), and the
-	// next sign-in of each inheriting server uses it. Connections already
-	// signed in keep their tokens; the DCR hygiene re-registers a client
-	// recorded for another redirect URI when its OAuth config is rebuilt.
-	// A trailing slash builds the same redirect URI, so it is no change.
-	if strings.TrimSuffix(oldCfg.OAuthCallbackBaseURL, "/") != strings.TrimSuffix(newCfg.OAuthCallbackBaseURL, "/") {
-		result.ChangedFields = append(result.ChangedFields, "oauth_callback_base_url")
-	}
-
 	// Tool limits (can be hot-reloaded)
 	if oldCfg.ToolsLimit != newCfg.ToolsLimit {
 		result.ChangedFields = append(result.ChangedFields, "tools_limit")
@@ -639,7 +628,7 @@ func (r *ConfigApplyResult) FormatChangedFields() string {
 // with no dedicated clause in DetectConfigChanges: a change is saved and
 // adopted into the live config, and reported by its JSON key.
 var undiffedHotConfigFields = []string{
-	"EnableTray", "TopK", "MaxResultSizeChars", "InitTimeout", "ForwardProxyEnv",
+	"EnableTray", "TopK", "MaxResultSizeChars", "InitTimeout", "WakeTimeout", "ForwardProxyEnv",
 	"RequireMCPAuth", "MCPRejectQueryAPIKey", "MCPOAuthEnabled", "RemoteOAuth", "CheckServerRepo", "DockerRecovery",
 	"RegistriesLocked", "AllowPrivateRegistryFetch", "Features",
 	"ToolResponseSessionRiskWarning", "OAuthExpiryWarningHours",
@@ -649,10 +638,11 @@ var undiffedHotConfigFields = []string{
 	"IntentDeclaration", "SensitiveDataDetection", "OutputValidation",
 	"OutputSanitisation", "Telemetry",
 	"QuarantineEnabled", "RevealSecretHeaders", "AgentTokenRateLimit",
-	// Global idle-sleep setting is read live by the policy, so a
+	// Global idle-sleep settings are read live by the policy, so a
 	// lone edit is hot-reloadable and must be reported by its JSON key instead
 	// of being swallowed as "no changes detected".
-	"IdleSleepTimeout",
+	"IdleSleepTimeout", "MaxLifetime", "IdleSleepMode",
+	"IdleSleepMin", "IdleSleepMax", "IdleSleepWarmWindows",
 }
 
 // restartGatedConfigFields are bound once at startup; see pinRestartGated.
