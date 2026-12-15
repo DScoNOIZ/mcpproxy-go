@@ -28,6 +28,9 @@ type directCallabilityDecision struct {
 	// server's tools stay listed and describable, and only the dispatch
 	// block (directToolCallabilityBlockWithReason) refuses on it.
 	reviewDirty bool
+	// identity is the resolved tool identity (Spec 105 FR-009). Used for
+	// post-wake recheck when dispatching to a sleeping server.
+	identity toolIdentity
 }
 
 type directCallabilityEvaluator struct {
@@ -364,6 +367,7 @@ func (e *directCallabilityEvaluator) evaluate(serverName, toolName string) direc
 		Discovered:        discovered,
 	})
 	decision.callable = class.Callable()
+	decision.identity = identity
 	return decision
 }
 

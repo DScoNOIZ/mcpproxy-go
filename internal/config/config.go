@@ -568,6 +568,15 @@ type Config struct {
 	// with it off nothing changes. Env override MCPPROXY_MCP_OAUTH_ENABLED is
 	// process-only and never persisted. Live, no restart needed.
 	MCPOAuthEnabled bool `json:"mcp_oauth_enabled,omitempty" mapstructure:"mcp-oauth-enabled"`
+	// OAuthCallbackBaseURL is the default for every upstream server's
+	// oauth.callback_base_url (issue #2253): an HTTPS origin, with no path,
+	// query or credentials, at which a reverse proxy forwards
+	// /oauth/callback/<server> to MCPProxy. A server's own value wins, and
+	// "loopback" there keeps the loopback callback. Env override
+	// MCPPROXY_OAUTH_CALLBACK_BASE_URL is process-only and never persisted.
+	// Live: a reload pushes it to running upstream clients, and each
+	// inheriting server's next sign-in uses it.
+	OAuthCallbackBaseURL string `json:"oauth_callback_base_url,omitempty" mapstructure:"oauth-callback-base-url"`
 	// RemoteOAuth is Spec 145 remote mode: browser login through a tunnel the
 	// user runs, on the existing listener. Off by default; requires
 	// MCPOAuthEnabled; personal edition only. Live, no restart needed.
@@ -934,6 +943,10 @@ type ServerConfig struct {
 	// PATCH with `"oauth": null`), which a nil OAuth ("leave unchanged")
 	// cannot say. Never decoded or persisted.
 	oauthRemoved bool
+	// idleSleepRemoved marks a partial update that clears the idle_sleep_timeout
+	// override (a PATCH with `"idle_sleep_timeout": null`), which a nil Duration
+	// ("leave unchanged") cannot say. Never decoded or persisted.
+	idleSleepRemoved bool
 	// SkipQuarantine is DEPRECATED (MCP-2930): use AutoApproveToolChanges instead.
 	// Kept for back-compat parsing; on config load a legacy skip_quarantine:true is
 	// migrated to auto_approve_tool_changes:true only when the new field is unset
@@ -2400,6 +2413,19 @@ func (sc *ServerConfig) OAuthRemoved() bool {
 	return sc != nil && sc.oauthRemoved
 }
 
+// MarkIdleSleepRemoved marks a partial update that clears the idle_sleep_timeout
+// override (a PATCH with "idle_sleep_timeout": null).
+func (sc *ServerConfig) MarkIdleSleepRemoved() {
+	if sc != nil {
+		sc.idleSleepRemoved = true
+	}
+}
+
+// IdleSleepRemoved reports whether a partial update clears the idle_sleep_timeout override.
+func (sc *ServerConfig) IdleSleepRemoved() bool {
+	return sc != nil && sc.idleSleepRemoved
+}
+
 // QuarantineDefaultForServer resolves the add-time Quarantined default for a
 // specific new server from its trust_mode (spec 086 stage 3, FR-011). Secure by
 // default: a server is admitted UNQUARANTINED only under trust_mode auto; scan
@@ -3065,6 +3091,10 @@ func NormalizeForwardHeaders(cfg *Config) []ForwardHeaderNormalization {
 // Config.MCPOAuthEnabled (Spec 132). Accepts true|1 / false|0; anything else
 // is ignored. Never persisted.
 const EnvMCPOAuthEnabled = "MCPPROXY_MCP_OAUTH_ENABLED"
+
+// EnvOAuthCallbackBaseURL is the process-only environment override for
+// Config.OAuthCallbackBaseURL (issue #2253). Never persisted.
+const EnvOAuthCallbackBaseURL = "MCPPROXY_OAUTH_CALLBACK_BASE_URL"
 
 // EnvForwardClientHeaders is the environment kill switch for client header
 // forwarding (Spec 112 FR-003): false|0|off disables it for the process.
@@ -3782,6 +3812,13 @@ func (c *Config) Validate() error {
 	if tr.SampleRate != nil && (*tr.SampleRate < 0 || *tr.SampleRate > 1) {
 		repaired := defaultTracingSampleRate
 		tr.SampleRate = &repaired
+	}
+
+	// Issue #2253: the global callback default has the per-server rules, minus
+	// the per-server "loopback" opt-out. Fatal at load: every server that
+	// inherits it would otherwise fail its sign-in with the same error.
+	if err := ValidateOAuthCallbackBaseURL(c.OAuthCallbackBaseURL); err != nil {
+		return err
 	}
 
 	return nil

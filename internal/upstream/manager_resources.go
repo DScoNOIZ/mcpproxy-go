@@ -155,7 +155,7 @@ func listEach[T any](ctx context.Context, m *Manager, clients []eligibleClient, 
 			sctx = core.WithResourceSendCheck(sctx, live)
 			items, listing, err := list(sctx, c)
 			if err != nil {
-				m.logger().Warn("Failed to list "+what+" from server", zap.String("server", name), zap.Error(err))
+				m.logger.Warn("Failed to list "+what+" from server", zap.String("server", name), zap.Error(err))
 				return
 			}
 			n := 0
@@ -168,7 +168,7 @@ func listEach[T any](ctx context.Context, m *Manager, clients []eligibleClient, 
 				return
 			}
 			if n > budget {
-				m.logger().Warn("aggregated upstream "+what+" exceeded the listing byte budget; server's listing dropped",
+				m.logger.Warn("aggregated upstream "+what+" exceeded the listing byte budget; server's listing dropped",
 					zap.String("server", name), zap.Int("budget_bytes", maxAggregatedListingBytes))
 				out[i] = listOutcome[T]{ok: true}
 				return
@@ -257,7 +257,7 @@ func (m *Manager) ListResources(ctx context.Context) (ResourceInventory, error) 
 		}
 	}
 	if dropped > 0 {
-		m.logger().Warn("aggregated upstream resource count exceeded cap; extra resources dropped",
+		m.logger.Warn("aggregated upstream resource count exceeded cap; extra resources dropped",
 			zap.Int("cap", maxAggregatedResources), zap.Int("dropped", dropped))
 	}
 	return inv, nil
@@ -292,7 +292,7 @@ func (m *Manager) ListResourceTemplates(ctx context.Context) (ResourceInventory,
 		}
 	}
 	if dropped > 0 {
-		m.logger().Warn("aggregated upstream resource template count exceeded cap; extra templates dropped",
+		m.logger.Warn("aggregated upstream resource template count exceeded cap; extra templates dropped",
 			zap.Int("cap", maxAggregatedResourceTemplates), zap.Int("dropped", dropped))
 	}
 	return inv, nil
@@ -348,21 +348,11 @@ func (m *Manager) resourceClient(serverName string) (*managed.Client, error) {
 }
 
 // ReadResource reads uri from the named server. The server must exist, be
-// enabled, not quarantined, not opted out and connected; a sleeping server is
-// woken first through the same wake helper as every other route (independent
-// of reconnect_on_use), while a server down for any other reason is not
-// reconnected for a resource read, because its announced capabilities (a
-// skills server is never read) are unknown until it is. Every such refusal
-// wraps ErrResourceServerUnavailable.
+// enabled, not quarantined, not opted out and connected; a disconnected
+// server is not reconnected for a resource read, because its announced
+// capabilities (a skills server is never read) are unknown until it is.
+// Every such refusal wraps ErrResourceServerUnavailable.
 func (m *Manager) ReadResource(ctx context.Context, serverName, uri string) (*mcp.ReadResourceResult, error) {
-	if m.serverIsSleeping(serverName) {
-		if client := m.clientByServerName(serverName); client != nil &&
-			wakeEligible(client.GetConfig(), client.IsUserLoggedOut(), client.NeedsSignIn()) {
-			// A failed wake falls through: resourceClient answers the
-			// established unavailable refusal for a still-disconnected server.
-			_, _ = m.wakeClient(ctx, client, serverName, uri, wakeReasonSleep)
-		}
-	}
 	target, err := m.resourceClient(serverName)
 	if err != nil {
 		return nil, err
@@ -414,10 +404,10 @@ func (m *Manager) SetSkillsAnnouncedHook(hook func(serverName string) error) {
 	}
 }
 
-// SetInstructionsHook sets the hook every client runs on a successful
-// handshake with its instructions and itself as the source (Spec 146 FR-001).
-// It is applied to existing clients and to all clients created later; it
-// must not block or call back into the manager.
+// SetInstructionsHook sets the hook every client runs synchronously on a
+// handshake that announces the instructions extension, before that handshake
+// is published. It is applied to existing clients and to all clients created
+// later; it must not call back into the manager.
 func (m *Manager) SetInstructionsHook(hook func(serverName, instructions string, source *managed.Client)) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

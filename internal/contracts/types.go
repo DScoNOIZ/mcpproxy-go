@@ -110,6 +110,19 @@ type Server struct {
 	// default". Surfaced on the GET path so clients can read back a configured
 	// override; PATCH/POST accept it via AddServerRequest.
 	InitTimeout *config.Duration `json:"init_timeout,omitempty" swaggertype:"string"`
+	// IdleSleepTimeout mirrors config.ServerConfig.IdleSleepTimeout (issue #2098):
+	// the per-server idle-sleep timeout override. Serialized as a duration string;
+	// nil/omitted means "inherit the global default". Surfaced on the GET path
+	// so clients can read back a configured override; PATCH/POST accept it via
+	// AddServerRequest.
+	IdleSleepTimeout *config.Duration `json:"idle_sleep_timeout,omitempty" swaggertype:"string"`
+	// IdleSleepTimeoutEffective is the resolved idle-sleep timeout for this
+	// server (per-server override → global → built-in default). Always present
+	// for enabled servers. Serialized as a duration string.
+	IdleSleepTimeoutEffective *config.Duration `json:"idle_sleep_timeout_effective,omitempty" swaggertype:"string"`
+	// IdleSleepTimeoutSource indicates where the effective timeout came from:
+	// "per-server", "global", or "default".
+	IdleSleepTimeoutSource string `json:"idle_sleep_timeout_source,omitempty"`
 	// ExposePrompts mirrors config.ServerConfig.ExposePrompts (F9): the per-server
 	// prompt-aggregation override. Tri-state *bool — nil/omitted means "inherit
 	// default aggregation". Surfaced on GET so a caller that PATCHed the override
@@ -1378,12 +1391,16 @@ type ConfigApplyResult struct {
 
 // GetConfigResponse is the response for GET /api/v1/config
 type GetConfigResponse struct {
-	Config     interface{} `json:"config" swaggertype:"object"` // The configuration object
-	ConfigPath string      `json:"config_path"`                 // Path to config file
+	Config                 interface{}      `json:"config" swaggertype:"object"` // The configuration object
+	ConfigPath             string           `json:"config_path"`                 // Path to config file
 	// FileKeys are the dotted paths of the settings the config file itself
 	// sets ("listen", "audit_log.enabled"); every other setting is at its
 	// default. Lets a UI mark the settings the user changed.
-	FileKeys []string `json:"file_keys,omitempty"`
+	FileKeys               []string         `json:"file_keys,omitempty"`
+	// Spec 144 FR-036: report the RESOLVED global timeout and its layer next
+	// to the raw document, which keeps the key only when the user set it.
+	IdleSleepTimeoutEffective *config.Duration `json:"idle_sleep_timeout_effective,omitempty" swaggertype:"string"`
+	IdleSleepTimeoutSource    string           `json:"idle_sleep_timeout_source,omitempty"`
 }
 
 // ValidateConfigRequest is the request for POST /api/v1/config/validate

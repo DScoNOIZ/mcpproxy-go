@@ -27,7 +27,6 @@ import (
 	"github.com/smart-mcp-proxy/mcpproxy-go/internal/reqcontext"
 	"github.com/smart-mcp-proxy/mcpproxy-go/internal/runtime"
 	"github.com/smart-mcp-proxy/mcpproxy-go/internal/security/scanner"
-	"github.com/smart-mcp-proxy/mcpproxy-go/internal/storage"
 	"github.com/smart-mcp-proxy/mcpproxy-go/internal/telemetry"
 	"github.com/smart-mcp-proxy/mcpproxy-go/internal/toollisting"
 	"github.com/smart-mcp-proxy/mcpproxy-go/internal/upstream/managed"
@@ -861,11 +860,11 @@ func (p *MCPProxyServer) makeDirectModeHandler(entry *directCatalogEntry) mcpser
 		// toolGate.serverConfig capture on the call_tool_* paths. A minimal
 		// unit-test proxy without storage keeps the default detailed behavior.
 		var argumentMode string
-		var directApproval *storage.ToolApprovalRecord
+		var directIdentity toolIdentity
 		if p.storage != nil {
 			decision := newDirectCallabilityEvaluator(p).evaluate(serverName, toolName)
 			argumentMode = argumentErrorMode(decision.serverConfig)
-			directApproval = decision.approval
+			directIdentity = decision.identity
 			if blocked, reasonKey := p.directToolCallabilityBlockForDecision(ctx, decision, enrichedArgs); blocked != nil {
 				p.emitActivityPolicyDecision(ctx, serverName, toolName, sessionID, requestID, "blocked", "direct tool is not callable", reasonKey)
 				return blocked, nil
@@ -967,7 +966,7 @@ func (p *MCPProxyServer) makeDirectModeHandler(entry *directCatalogEntry) mcpser
 			wakeAdmitted := !client.IsConnected() && !client.IsConnecting() && p.canWakeOnUse(client, serverName)
 			if wakeAdmitted {
 				var wakeErr error
-				pinnedWakeEpoch, wakeErr = p.wakeForDispatch(dispatchCtx, client, serverName, toolName, true, directApproval)
+				pinnedWakeEpoch, wakeErr = p.wakeForDispatch(dispatchCtx, client, serverName, toolName, true, directIdentity)
 				if wakeErr != nil {
 					auditNoteErrorClass(ctx, audit.ErrorClassUpstreamUnavailable)
 					callerr.NoteOutcome(ctx, callerr.UnavailableOutcome())

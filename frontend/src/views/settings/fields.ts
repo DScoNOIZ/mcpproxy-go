@@ -95,6 +95,10 @@ export interface SettingField {
   listKind?: ListKind
   // Short label shown beside the field name (e.g. "Experimental").
   badge?: string
+  // FR-036: short label shown beside the field value indicating the
+  // configuration source (e.g. "default" / "global"). Only rendered when the
+  // field is not dirty; a dirty field shows the unsaved-change badge instead.
+  effectiveLabel?: string
 }
 
 export interface SettingsAccordion {

@@ -277,15 +277,38 @@ components:
             non-streaming endpoints (REST, Web UI, health). Unset = 120s; "0s"
             disables it globally. MCP and SSE /events routes are exempt by design.
           type: string
+        idle_sleep_max:
+          type: string
+        idle_sleep_min:
+          description: |-
+            IdleSleepMin and IdleSleepMax bound the adaptive timeout; unset means
+            15m and 2h respectively.
+          type: string
+        idle_sleep_mode:
+          description: |-
+            IdleSleepMode is adaptive (default) or fixed. Adaptive mode uses bounded
+            counters and the min/max/warm-window settings below; an explicit
+            per-server IdleSleepTimeout always forces fixed semantics.
+          type: string
         idle_sleep_timeout:
           description: |-
-            Idle sleep (issue #2098). *Duration tri-state: nil = inherit,
-            pointer to 0 = explicitly disabled, positive = that interval. Validated
-            to {0} ∪ [1m, 24h]. The per-server override uses the same JSON key name
-            and resolves via ResolveIdleSleepTimeout. An unset key resolves to the
-            built-in default (0 in v1: no sleep); an explicit 0 always wins.
-            IdleSleepTimeout stops an idle upstream after the resolved interval.
+            Idle sleep (issue #2098). All *Duration
+            keys are tri-state: nil = inherit, pointer to 0 = explicitly disabled,
+            positive = that interval. Validated to {0} ∪ [1m, 24h]. Per-server
+            overrides use the same JSON key names and resolve via the Resolve* helpers:
+            unset idle_sleep_timeout = 15m, unset mode = adaptive, unset bounds =
+            15m/2h, unset max_lifetime = 0 (off). Explicit 0 always wins.
+            IdleSleepTimeout stops an idle upstream after the resolved interval;
+            MaxLifetime is an independent age-based recycle timer.
           type: string
+        idle_sleep_warm_windows:
+          description: |-
+            IdleSleepWarmWindows lists clock windows during which adaptive mode uses
+            the maximum timeout. At most 8 entries.
+          items:
+            $ref: '#/components/schemas/config.IdleWarmWindow'
+          type: array
+          uniqueItems: false
         init_timeout:
           description: |-
             InitTimeout is the global default deadline for an upstream's MCP
@@ -322,6 +345,8 @@ components:
             Resolved by ResolveGlobalConcurrency; hot-reloadable; overridable via
             MCPPROXY_MAX_CONCURRENT_REQUESTS / _QUEUE_SIZE / _QUEUE_TIMEOUT (FR-022).
           type: integer
+        max_lifetime:
+          type: string
         max_result_size_chars:
           description: |-
             MaxResultSizeChars is advertised on every tool as
@@ -593,6 +618,14 @@ components:
           uniqueItems: false
         update_check:
           $ref: '#/components/schemas/config.UpdateCheckConfig'
+        wake_timeout:
+          description: |-
+            WakeTimeout bounds the synchronous reconnect-on-use that wakes a sleeping
+            server on the first tool/prompt call. *Duration tri-state: nil = inherit
+            the 60s default; 0s also resolves to that default (no way to disable the
+            wait by typo); a positive value is that budget. Validated to [1s, 5m].
+            Resolved by ResolveWakeTimeout; changing it never forces a reconnect.
+          type: string
       type: object
     config.CustomPattern:
       properties:
@@ -775,6 +808,15 @@ components:
         enable_web_ui:
           description: UI features
           type: boolean
+      type: object
+    config.IdleWarmWindow:
+      properties:
+        end:
+          type: string
+        start:
+          type: string
+        timezone:
+          type: string
       type: object
     config.IntentDeclarationConfig:
       description: Intent declaration settings (Spec 018)
@@ -1478,14 +1520,25 @@ components:
             forward-compat, but the periodic index sweep is governed by the global
             cadence in this iteration (see spec 074 plan §C).
           type: string
+        idle_sleep_max:
+          type: string
+        idle_sleep_min:
+          type: string
+        idle_sleep_mode:
+          type: string
         idle_sleep_timeout:
           description: |-
-            IdleSleepTimeout overrides the global idle-sleep timeout for this server
-            (issue #2098). Same JSON key as the global setting, snake_case
-            mapstructure name as for the other per-server fields. nil = inherit the
-            global/resolved value; a pointer to 0 explicitly disables sleep for this
-            server.
+            Per-server idle-sleep overrides (issue #2098). Same JSON keys
+            as the global settings, snake_case mapstructure names as for the other
+            per-server fields. nil = inherit the global/resolved value; a pointer to
+            0 disables that timer for this server; an explicit IdleSleepTimeout also
+            forces fixed mode regardless of the configured IdleSleepMode.
           type: string
+        idle_sleep_warm_windows:
+          items:
+            $ref: '#/components/schemas/config.IdleWarmWindow'
+          type: array
+          uniqueItems: false
         init_timeout:
           description: |-
             InitTimeout overrides the global init_timeout for this server's MCP
@@ -1517,6 +1570,8 @@ components:
             here — it applies on top, so effective concurrency is min(per-server,
             global). Resolved by Config.ResolveServerConcurrency.
           type: integer
+        max_lifetime:
+          type: string
         name:
           description: Unique server name; its tools are addressed as <name>:<tool>
           type: string
@@ -1534,8 +1589,11 @@ components:
         queue_timeout:
           type: string
         reconnect_on_use:
-          description: Attempt reconnection when a tool call targets a disconnected
-            server
+          description: |-
+            ReconnectOnUse is required for idle-sleep wake-on-call. A JSON document
+            that OMITS the key gets true (default-on sleep); an explicit false is
+            preserved and vetoes both the wake and the sleep decision. Structs built
+            in Go keep their literal bool value — programmatic add paths stay opt-in.
           type: boolean
         shared:
           description: 'Server edition: shared with all users'
@@ -1597,6 +1655,12 @@ components:
           type: string
         url:
           description: Endpoint of a remote (HTTP or SSE) server
+          type: string
+        wake_timeout:
+          description: |-
+            WakeTimeout overrides the global wake budget for this server's first
+            call after sleep. Same tri-state as InitTimeout: nil inherits, 0s uses the
+            60s default, positive sets the budget. Validated to [1s, 5m].
           type: string
         working_dir:
           description: Working directory for stdio servers
@@ -2568,10 +2632,8 @@ components:
           uniqueItems: false
         idle_sleep_timeout_effective:
           description: |-
-            IdleSleepTimeoutEffective and IdleSleepTimeoutSource report the RESOLVED
-            global idle-sleep timeout and its layer (Spec 144 FR-036): "global" when
-            the config document sets idle_sleep_timeout, "default" when it does not.
-            The raw value stays in Config (absent when unset).
+            Spec 144 FR-036: report the RESOLVED global timeout and its layer next
+            to the raw document, which keeps the key only when the user set it.
           type: string
         idle_sleep_timeout_source:
           type: string
@@ -2744,10 +2806,9 @@ components:
           description: |-
             Status is the ONE status vocabulary rendered as text on every surface
             (Web UI, macOS, tray, CLI) — Spec 109 FR-010/FR-011. Values: "ready",
-            "sleeping", "connecting", "sign_in_required", "needs_review",
-            "needs_secret", "needs_config", "error", "disabled". Unlike Level (a
-            severity signal for badge/tray coloring only), no renderer may print
-            Level as text.
+            "connecting", "sign_in_required", "needs_review", "needs_secret",
+            "needs_config", "error", "disabled". Unlike Level (a severity signal for
+            badge/tray coloring only), no renderer may print Level as text.
           type: string
         summary:
           description: Summary is a human-readable status message (e.g., "Connected
@@ -2755,9 +2816,8 @@ components:
           type: string
         usable:
           description: |-
-            Usable reports whether the server can currently serve tool calls: true
-            for Status "ready", and for "sleeping" (Spec 144 FR-025: it is stopped on
-            purpose and the next call wakes it).
+            Usable reports whether the server can currently serve tool calls. True
+            only when Status == "ready".
           type: boolean
       type: object
     contracts.InfoEndpoints:
@@ -3881,19 +3941,22 @@ components:
           type: string
         idle_sleep_timeout:
           description: |-
-            IdleSleepTimeout mirrors config.ServerConfig.IdleSleepTimeout (Spec 144
-            FR-036): the RAW per-server override exactly as configured. Omitted when
-            unset, so "absent stays absent" on the read surface. PATCH/POST accept it
-            via AddServerRequest.
+            IdleSleepTimeout mirrors config.ServerConfig.IdleSleepTimeout (issue #2098):
+            the per-server idle-sleep timeout override. Serialized as a duration string;
+            nil/omitted means "inherit the global default". Surfaced on the GET path
+            so clients can read back a configured override; PATCH/POST accept it via
+            AddServerRequest.
           type: string
         idle_sleep_timeout_effective:
           description: |-
-            IdleSleepTimeoutEffective is the RESOLVED timeout after per-server →
-            global → built-in default precedence (Spec 144 FR-036), always present on
-            an enriched payload. IdleSleepTimeoutSource says which layer supplied it:
-            "server", "global" or "default".
+            IdleSleepTimeoutEffective is the resolved idle-sleep timeout for this
+            server (per-server override → global → built-in default). Always present
+            for enabled servers. Serialized as a duration string.
           type: string
         idle_sleep_timeout_source:
+          description: |-
+            IdleSleepTimeoutSource indicates where the effective timeout came from:
+            "per-server", "global", or "default".
           type: string
         incarnation:
           description: |-

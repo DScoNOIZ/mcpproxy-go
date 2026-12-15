@@ -4686,6 +4686,7 @@ function formatConfigTime(isoString: string | null | undefined): string {
 type HealthTone = 'success' | 'neutral' | 'warning' | 'error'
 const HEALTH_STATUS_TONE: Record<HealthStatusValue, HealthTone> = {
   ready: 'success',
+  sleeping: 'success',
   connecting: 'neutral',
   disabled: 'neutral',
   sign_in_required: 'warning',

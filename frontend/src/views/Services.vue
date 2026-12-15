@@ -221,7 +221,7 @@ function canRestart(svc: ServiceView): boolean {
   return ['running', 'starting', 'restarting'].includes(svc.status.state) && !svc.status.waiting_for
 }
 function commandLine(svc: ServiceConfig): string {
-  const quote = (a: string) => (/[\s"'$]/.test(a) || a === '' ? JSON.stringify(a) : a)
+  const quote = (a: string | undefined) => (/[\s"'$]/.test(a ?? '') || a === '' ? JSON.stringify(a ?? '') : a)
   return [svc.command, ...(svc.args ?? [])].map(quote).join(' ')
 }
 
