@@ -120,6 +120,7 @@
           <span class="hidden min-[1280px]:inline">{{ t('nav.header.addServer') }}</span>
         </router-link>
         <AddMenu v-if="!isTenant" />
+        <LanguageSwitcher v-if="!isTenant" />
       </div>
     </div>
 
@@ -137,6 +138,7 @@ import HeaderStatus from './HeaderStatus.vue'
 import UiIcon from './UiIcon.vue'
 import { useSidebarDrawer } from '@/composables/useSidebarDrawer'
 import AddMenu from './AddMenu.vue'
+import LanguageSwitcher from './LanguageSwitcher.vue'
 import CommandPalette from './CommandPalette.vue'
 
 const { t } = useI18n()
