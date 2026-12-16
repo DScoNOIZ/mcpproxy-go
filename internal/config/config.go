@@ -2380,10 +2380,13 @@ func (sc *ServerConfig) MarshalJSON() ([]byte, error) {
 	// The shallower field dominates the embedded alias's "quarantined" tag
 	// (encoding/json resolves name conflicts by depth), so a nil pointer here
 	// drops the key entirely instead of emitting it twice.
+	// Alias first: encoding/json emits fields in declaration order, and the
+	// always-written reconnect_on_use must not become the first key of every
+	// server object (readers and the file patcher expect "name" first).
 	aux := struct {
+		*Alias
 		Quarantined    *bool `json:"quarantined,omitempty"`
 		ReconnectOnUse *bool `json:"reconnect_on_use,omitempty"`
-		*Alias
 	}{Alias: (*Alias)(sc)}
 
 	if sc.Quarantined || sc.quarantineExplicitlySet {
