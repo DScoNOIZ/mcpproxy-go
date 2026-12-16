@@ -7,9 +7,9 @@ import ReviewScreen from '@/components/ReviewScreen.vue'
 import type { AttentionItem, InstructionsResponse, ReviewQueueRow } from '@/types'
 import * as contracts from '@/types/contracts'
 import {
-  INSTRUCTIONS_STATUS_LABELS, approvableInstructionsHash, hasHiddenCharacters, instructionsActivitySummary,
+  approvableInstructionsHash, hasHiddenCharacters, instructionsActivitySummary,
   instructionsChangeIncludesServer, instructionsDiff, instructionsErrorNotice, instructionsNeedReview,
-  instructionsServedText, instructionsTabVisible, instructionsWithheld, mergeInstructionsReviews, revealHidden, serverApprovalInstructionsHash,
+  instructionsServedText, instructionsStatusLabel, instructionsTabVisible, instructionsWithheld, mergeInstructionsReviews, revealHidden, serverApprovalInstructionsHash,
 } from '@/utils/instructions'
 import { reviewQueueRowLink, reviewQueueRowSubtitle, sortReviewRows } from '@/utils/reviewQueue'
 
@@ -109,7 +109,7 @@ describe('status rules', () => {
   it('every instructions_status value has words', () => {
     const values = Object.entries(contracts).filter(([k]) => k.startsWith('InstructionsStatus')).map(([, v]) => v as string)
     expect(values.length).toBe(9)
-    for (const v of values) expect(INSTRUCTIONS_STATUS_LABELS[v as keyof typeof INSTRUCTIONS_STATUS_LABELS]).toBeTruthy()
+    for (const v of values) expect(instructionsStatusLabel(v)).toBeTruthy()
   })
   it('binds only a text that waits for review', () => {
     expect(approvableInstructionsHash(changed())).toBe('in1-bbbbbbbbbbbbbbbbbbbb')

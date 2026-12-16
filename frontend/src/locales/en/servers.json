@@ -22,6 +22,20 @@
     },
     "unavailable": "Unavailable"
   },
+  "reason": {
+    "serverExited": "Server exited during startup",
+    "commandNotFound": "Command not found",
+    "commandNotFoundName": "Command not found: {name}",
+    "connectionRefused": "Connection refused",
+    "signInExpired": "Sign-in expired",
+    "missingSecret": "Missing secret",
+    "timedOut": "Timed out",
+    "invalidConfiguration": "Invalid configuration",
+    "connected": "Connected ({count} tool) | Connected ({count} tools)",
+    "connectedLegacy": "Connected",
+    "connecting": "Connecting",
+    "disconnected": "Disconnected"
+  },
   "instructions": {
     "title": "Server instructions",
     "description": "The server sends these instructions when an agent connects. They are written by the server, so they are reviewed like a tool: agents only ever receive an approved copy.",
@@ -38,6 +52,27 @@
     "currentScanTitle": "Scan of this text",
     "servedCheckTitle": "Latest check of the approved text",
     "approvedText": "Approved text",
+    "status": {
+      "none": "Not captured yet",
+      "checking": "Checking",
+      "pending": "Awaiting review",
+      "approved": "Approved",
+      "changed": "Changed",
+      "unusable": "Unusable",
+      "absent": "No instructions",
+      "blocked": "Blocked",
+      "off": "Review off"
+    },
+    "served": {
+      "off": "Review is switched off for this server (upstream_instructions: off): nothing is captured or sent to agents.",
+      "blocked": "Blocked: agents receive no instructions from this server until you unblock them.",
+      "approved": "Agents receive the approved text below.",
+      "absent": "The latest connection sent no instructions, so agents receive none.",
+      "unusable": "The latest text cannot be used, so agents receive none.",
+      "withheld": "Withheld: the approved text was approved automatically and its latest scan is not clean, so agents receive nothing until you review it.",
+      "quarantinedOrDisabled": "Agents receive nothing from this server right now (the server is disabled or quarantined).",
+      "notApproved": "Agents receive no instructions from this server: no text has been approved yet."
+    },
     "absent": "The latest connection sent no instructions.",
     "lastAutoChange": "Last automatic change: approved {by}",
     "history": "Approval history ({total})",
@@ -136,6 +171,13 @@
     "sleeping": "Sleeping",
     "tools": "{count} tools",
     "lastCallSr": "last call",
+    "lastCallAgo": {
+      "never": "never",
+      "justNow": "just now",
+      "minutes": "{minutes}m ago",
+      "hours": "{hours}h ago",
+      "days": "{days}d ago"
+    },
     "errors24h": "{count} error (24h) | {count} errors (24h)",
     "moreActions": "More actions",
     "trustMode": "Trust mode: {label}",

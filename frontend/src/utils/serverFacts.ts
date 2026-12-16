@@ -1,5 +1,10 @@
+import { i18n } from '@/i18n'
 import type { Server } from '@/types'
 import { deriveTrustModeState, TRUST_MODES } from '@/utils/trustMode'
+
+// Translated on access, never at module load: the locale can change at runtime.
+const t = (key: string, params?: Record<string, unknown>): string =>
+  params ? i18n.global.t(key, params) : i18n.global.t(key)
 
 // Facts that used to live on the server card. They moved out of the Servers
 // row (Spec 134 FR-020) and are shown on the first screen of server detail
@@ -104,15 +109,15 @@ export function trustBadge(server: Server): TrustBadge {
 }
 
 export function lastCallText(iso: string | undefined, nowMs: number): string {
-  if (!iso) return 'never'
+  if (!iso) return t('servers.row.lastCallAgo.never')
   const then = new Date(iso).getTime()
-  if (Number.isNaN(then)) return 'never'
+  if (Number.isNaN(then)) return t('servers.row.lastCallAgo.never')
   const minutes = Math.floor((nowMs - then) / 60000)
-  if (minutes < 1) return 'just now'
-  if (minutes < 60) return `${minutes}m ago`
+  if (minutes < 1) return t('servers.row.lastCallAgo.justNow')
+  if (minutes < 60) return t('servers.row.lastCallAgo.minutes', { minutes })
   const hours = Math.floor(minutes / 60)
-  if (hours < 24) return `${hours}h ago`
-  return `${Math.floor(hours / 24)}d ago`
+  if (hours < 24) return t('servers.row.lastCallAgo.hours', { hours })
+  return t('servers.row.lastCallAgo.days', { days: Math.floor(hours / 24) })
 }
 
 /** Activity for this server, last 24 h; errors only when there are any. */

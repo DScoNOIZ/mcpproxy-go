@@ -166,7 +166,7 @@
             class="btn btn-ghost btn-xs text-base-content/50 hover:text-base-content"
             :data-test="`setting-reset-${field.key}`"
             @click="emitText(field.resetDefault ?? '')"
-          >↩ Use default</button>
+          >↩ {{ $t('settings.settingField.useDefault') }}</button>
         </div>
         <input
           type="text"
