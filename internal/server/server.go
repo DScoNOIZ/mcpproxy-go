@@ -29,6 +29,7 @@ import (
 	"github.com/smart-mcp-proxy/mcpproxy-go/internal/diagnostics"
 	"github.com/smart-mcp-proxy/mcpproxy-go/internal/health"
 	"github.com/smart-mcp-proxy/mcpproxy-go/internal/httpapi"
+	"github.com/smart-mcp-proxy/mcpproxy-go/internal/hubidle"
 	"github.com/smart-mcp-proxy/mcpproxy-go/internal/logs"
 	"github.com/smart-mcp-proxy/mcpproxy-go/internal/management"
 	"github.com/smart-mcp-proxy/mcpproxy-go/internal/mcplogin"
@@ -270,6 +271,12 @@ type Server struct {
 	// Spec 024: Shutdown info for lifecycle events
 	shutdownReason string
 	shutdownSignal string
+
+	// Hub-level idle unload (hub_idle_timeout): the exit action the serve
+	// command installs (SetHubIdleExit) so the unload reuses its graceful
+	// shutdown path. The activity clock itself lives in the HTTP handler
+	// closure (hubidle.Clock.Middleware).
+	hubIdleExit func()
 
 	// MCP-32: observability manager (Prometheus /metrics + OTLP tracing).
 	// Nil when disabled; config-gated and off by default.
@@ -1673,6 +1680,17 @@ func (s *Server) SetShutdownInfo(reason, signal string) {
 	defer s.mu.Unlock()
 	s.shutdownReason = reason
 	s.shutdownSignal = signal
+}
+
+// SetHubIdleExit installs the action the hub-idle evaluator runs when the hub
+// may unload (hub_idle_timeout). The serve command passes its shutdown
+// trigger, so the unload reuses the signal path: graceful HTTP drain,
+// runtime close (upstream shutdown), exit code 0. Call it before the HTTP
+// server starts.
+func (s *Server) SetHubIdleExit(exit func()) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.hubIdleExit = exit
 }
 
 // Shutdown gracefully shuts down the server
@@ -3726,6 +3744,12 @@ func (s *Server) startCustomHTTPServer(ctx context.Context, streamableServer *se
 		return &PermissionError{Path: cfg.DataDir, Err: err}
 	}
 
+	// Hub-level idle unload (hub_idle_timeout): one clock for the whole
+	// process, fed by the /mcp* middleware below and evaluated once the
+	// server is serving. A nil clock is inert, so the default OFF costs
+	// nothing beyond the path check.
+	hubClock := hubidle.NewClock(time.Now())
+
 	// Create listener manager
 	listenerManager := NewListenerManager(&ListenerConfig{
 		DataDir:      cfg.DataDir,
@@ -4183,7 +4207,7 @@ func (s *Server) startCustomHTTPServer(ctx context.Context, streamableServer *se
 	readTimeout, writeTimeout, idleTimeout := httpServerTimeouts(cfg)
 
 	s.mu.Lock()
-	s.localHandler = instanceGuard(newInstanceID(), mux)
+	s.localHandler = instanceGuard(newInstanceID(), hubClock.Middleware(mux))
 	s.routes = routes
 	s.httpServer = &http.Server{
 		Addr: cfg.Listen,
@@ -4339,6 +4363,35 @@ func (s *Server) startCustomHTTPServer(ctx context.Context, streamableServer *se
 				serverErrCh <- nil
 			}
 		}()
+	}
+
+	// systemd Type=notify readiness: the listener is up (inherited from the
+	// socket unit or bound here) and the HTTP server is accepting, so the
+	// unit may report itself started. No-op when NOTIFY_SOCKET is unset.
+	notifyReady()
+
+	// Hub idle unload: only /mcp* traffic keeps the hub alive. On expiry the
+	// serve command's shutdown path runs (graceful HTTP drain, runtime close
+	// with the 45s upstream shutdown, exit code 0) and the socket unit keeps
+	// the address for the next connection.
+	if timeout := cfg.ResolveHubIdleTimeout(); timeout > 0 {
+		go hubidle.Run(ctx.Done(), hubClock, timeout, hubidle.Tick(timeout), time.Now, func() {
+			s.mu.Lock()
+			exit := s.hubIdleExit
+			s.mu.Unlock()
+			s.logger.Info("Hub idle timeout reached, unloading the hub",
+				zap.Duration("hub_idle_timeout", timeout),
+				zap.Time("last_mcp_activity", hubClock.LastActivity()))
+			if exit != nil {
+				exit()
+				return
+			}
+			// No exit action installed (embedded use): stop the HTTP server
+			// directly; Shutdown is idempotent.
+			if err := s.Shutdown(); err != nil {
+				s.logger.Warn("Hub idle shutdown failed", zap.Error(err))
+			}
+		})
 	}
 
 	// Wait for either context cancellation or server error

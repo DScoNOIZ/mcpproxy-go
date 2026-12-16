@@ -5,10 +5,13 @@ After=network-online.target
 Wants=network-online.target
 
 [Service]
-Type=simple
+Type=notify
 User=mcpproxy
 Group=mcpproxy
 ExecStart=/usr/bin/mcpproxy serve --config=/etc/mcpproxy/mcp_config.json --data-dir=/var/lib/mcpproxy
+# The socket unit (mcpproxy.socket) owns the listening address when it is
+# enabled: the hub inherits fd 3 and exits 0 after hub_idle_timeout. Restart
+# only covers crashes, never the deliberate idle exit.
 Restart=on-failure
 RestartSec=5s
 

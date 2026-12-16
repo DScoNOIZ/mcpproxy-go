@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 
 	"go.uber.org/zap"
@@ -74,6 +75,15 @@ func NewListenerManager(config *ListenerConfig) *ListenerManager {
 
 // CreateTCPListener creates a TCP listener for browser/remote access
 func (m *ListenerManager) CreateTCPListener() (*Listener, error) {
+	// Socket activation first: systemd's socket unit owns the address, so the
+	// hub must serve the inherited descriptor instead of binding again (the
+	// bind would fail with EADDRINUSE while the socket unit holds it).
+	if inherited, ok, err := inheritedTCPListener(m.logger); err != nil {
+		return nil, err
+	} else if ok {
+		m.listeners = append(m.listeners, inherited)
+		return inherited, nil
+	}
 	if m.config.TCPAddress == "" {
 		m.logger.Debug("No TCP address configured, skipping TCP listener")
 		return nil, nil
@@ -99,6 +109,39 @@ func (m *ListenerManager) CreateTCPListener() (*Listener, error) {
 	m.logger.Info("TCP listener created", zap.String("address", listener.Address))
 
 	return listener, nil
+}
+
+// inheritedTCPListener returns the listening socket systemd passed on fd 3,
+// if any. LISTEN_PID must name this process: systemd sets it to the service's
+// PID, and a stale value after an exec would otherwise make the hub serve
+// another unit's socket. The variables are cleared after use so child
+// processes never inherit them.
+func inheritedTCPListener(logger *zap.Logger) (*Listener, bool, error) {
+	if os.Getenv("LISTEN_FDS") == "" {
+		return nil, false, nil
+	}
+	fds, err := strconv.Atoi(os.Getenv("LISTEN_FDS"))
+	if err != nil || fds < 1 {
+		return nil, false, nil
+	}
+	if pid, err := strconv.Atoi(os.Getenv("LISTEN_PID")); err != nil || pid != os.Getpid() {
+		return nil, false, nil
+	}
+	os.Unsetenv("LISTEN_FDS")
+	os.Unsetenv("LISTEN_PID")
+	os.Unsetenv("LISTEN_FDNAMES")
+
+	file := os.NewFile(uintptr(3), "systemd-socket")
+	if file == nil {
+		return nil, false, fmt.Errorf("systemd passed LISTEN_FDS=%d but fd 3 is not open", fds)
+	}
+	defer file.Close()
+	ln, err := net.FileListener(file)
+	if err != nil {
+		return nil, false, fmt.Errorf("failed to use the systemd socket on fd 3: %w", err)
+	}
+	logger.Info("Using the systemd socket-activated TCP listener", zap.String("address", ln.Addr().String()))
+	return &Listener{Listener: ln, Source: ConnectionSourceTCP, Address: ln.Addr().String()}, true, nil
 }
 
 // CreateTrayListener creates a Unix socket (macOS/Linux) or named pipe (Windows) listener for tray access

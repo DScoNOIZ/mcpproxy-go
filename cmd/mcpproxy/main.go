@@ -721,6 +721,15 @@ func runServer(cmd *cobra.Command, _ []string) error {
 	// Setup signal handling for graceful shutdown
 	ctx, cancel := context.WithCancel(context.Background())
 
+	// Hub idle unload (hub_idle_timeout): the evaluator cancels this context
+	// exactly like a signal, so the graceful path below runs for both; the
+	// flag tells the two apart for the shutdown reason.
+	var hubIdleExit atomic.Bool
+	srv.SetHubIdleExit(func() {
+		hubIdleExit.Store(true)
+		cancel()
+	})
+
 	sigChan := make(chan os.Signal, 1)
 	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
 
@@ -764,7 +773,11 @@ func runServer(cmd *cobra.Command, _ []string) error {
 	case <-ctx.Done():
 		logger.Info("Shutting down server")
 		// Spec 024: Set shutdown info for activity logging
-		srv.SetShutdownInfo("signal", receivedSignal.Load().(string))
+		if hubIdleExit.Load() {
+			srv.SetShutdownInfo("hub_idle", "")
+		} else {
+			srv.SetShutdownInfo("signal", receivedSignal.Load().(string))
+		}
 		// Use Shutdown() instead of StopServer() to ensure proper container cleanup
 		// Shutdown() calls runtime.Close() which triggers ShutdownAll() for Docker cleanup
 		if err := srv.Shutdown(); err != nil {

@@ -377,6 +377,18 @@ export const IDLE_SLEEP_FIELDS: SettingField[] = [
     placeholder: '2h', // i18n-ignore: example duration
     get help() { return t('settings.fields.idleSleep.max.help') },
   },
+  // Hub-level unload: global only (the hub is one process), OFF by default.
+  // Only /mcp* traffic counts as activity; the socket unit restarts the hub on
+  // the next connection.
+  {
+    key: 'hub_idle_timeout',
+    get label() { return t('settings.fields.idleSleep.hubIdle.label') },
+    control: 'duration',
+    optional: true,
+    clearWhenBlank: true,
+    placeholder: '0s', // i18n-ignore: off example
+    get help() { return t('settings.fields.idleSleep.hubIdle.help') },
+  },
 ]
 
 // ---- Section 2: General ----

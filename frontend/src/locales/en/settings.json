@@ -122,6 +122,10 @@
       "max": {
         "label": "Adaptive maximum",
         "help": "Upper clamp for adaptive timing. Leave blank to use the current default (2h)."
+      },
+      "hubIdle": {
+        "label": "Hub idle unload",
+        "help": "Unload the whole hub from memory after this long without MCP calls; the next connection starts it again through the socket. Port and interface traffic do not count as activity. Off by default."
       }
     },
     "routingMode": {

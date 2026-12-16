@@ -1,0 +1,20 @@
+# MCPProxy hub socket: keeps the listening address while the hub process is
+# unloaded (hub_idle_timeout) and starts the service again on the next
+# connection. Enable the SOCKET, not the service:
+#   systemctl enable --now mcpproxy.socket
+#
+# ListenStream must match "listen" in mcp_config.json (127.0.0.1:8080 is the
+# built-in default). Accept=no is required: the service inherits the LISTENING
+# socket on fd 3 (LISTEN_FDS/LISTEN_PID), not a connected socket.
+
+[Unit]
+Description=MCPProxy hub socket - keeps the listen address available while the hub is unloaded
+Documentation=https://mcpproxy.app https://github.com/smart-mcp-proxy/mcpproxy-go
+
+[Socket]
+ListenStream=127.0.0.1:8080
+Backlog=256
+Accept=no
+
+[Install]
+WantedBy=sockets.target

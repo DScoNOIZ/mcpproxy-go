@@ -287,6 +287,13 @@ func (c *Config) ResolveMaxLifetime(sc *ServerConfig) time.Duration {
 	return resolveInterval(server, c.MaxLifetime, 0)
 }
 
+// ResolveHubIdleTimeout resolves the hub-level idle unload: nil (or an
+// explicit 0) is OFF, a positive value is the interval. Global only - the hub
+// is one process, so there is nothing to scope per server.
+func (c *Config) ResolveHubIdleTimeout() time.Duration {
+	return resolveInterval(nil, c.HubIdleTimeout, 0)
+}
+
 // ResolveIdleSleepMode resolves fixed|adaptive. A non-empty per-server value
 // wins, else the global value, else "adaptive". An explicit per-server
 // IdleSleepTimeout forces fixed semantics even when adaptive mode is
@@ -485,6 +492,17 @@ type Config struct {
 	// IdleSleepWarmWindows lists clock windows during which adaptive mode uses
 	// the maximum timeout. At most 8 entries.
 	IdleSleepWarmWindows []IdleWarmWindow `json:"idle_sleep_warm_windows,omitempty" mapstructure:"idle-sleep-warm-windows"`
+
+	// HubIdleTimeout unloads the whole hub from memory after that long
+	// without MCP traffic: /mcp* requests count as activity, the Web UI,
+	// REST API, SSE /events, health probes, metrics and swagger do not.
+	// Tri-state and global-only: nil = OFF (the default), pointer to 0 =
+	// explicitly OFF, positive = that interval, validated to
+	// {0} ∪ [1m, 24h]. When it expires the hub exits through its graceful
+	// shutdown path (exit code 0); the systemd socket unit keeps the
+	// listening address and starts it again on the next connection.
+	// Resolved by ResolveHubIdleTimeout.
+	HubIdleTimeout *Duration `json:"hub_idle_timeout,omitempty" mapstructure:"hub-idle-timeout" swaggertype:"string"`
 
 	// InitTimeout is the global default deadline for an upstream's MCP
 	// `initialize` handshake (MCP-3322 / GH #760). *Duration tri-state: nil =
@@ -3193,6 +3211,11 @@ func (c *Config) validateDetailedCore() []ValidationError {
 	errors = append(errors, validateIdleSleepFields("",
 		c.IdleSleepTimeout, c.MaxLifetime, c.IdleSleepMode,
 		c.IdleSleepMin, c.IdleSleepMax, c.IdleSleepWarmWindows)...)
+
+	// Hub-level idle unload: same {0} ∪ [1m, 24h] contract as the sleep timers.
+	if e := validateIntervalBound("hub_idle_timeout", c.HubIdleTimeout, minIdleSleepInterval, maxIdleSleepInterval); e != nil {
+		errors = append(errors, *e)
+	}
 
 	// HTTP server request deadlines (GH #965). {0} ∪ [1s, 24h]; 0 means
 	// "no deadline", which validateIntervalBound already accepts.
