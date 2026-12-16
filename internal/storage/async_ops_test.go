@@ -403,6 +403,13 @@ func TestSaveServerSyncFieldCoverage(t *testing.T) {
 		// Addendum: the wake budget must survive SaveConfiguration
 		// rebuilds together with the other idle-sleep fields.
 		"WakeTimeout": true,
+		// Adaptive idle-sleep gap history (runtime state): persisted with
+		// the row and out of band by SaveUpstreamIdleGaps, so a
+		// SaveConfiguration rebuild never drops it.
+		"IdleSleepGaps": true,
+		// Write-only partial-update flag (`"idle_sleep_timeout": null`):
+		// describes the update, never the server, so it is not persisted.
+		"idleSleepRemoved": true,
 	}
 
 	// Get all fields from ServerConfig
@@ -446,8 +453,8 @@ func TestSaveServerSyncFieldCoverage(t *testing.T) {
 			// Issue #937: parse-time-only bit, never persisted (see above)
 			continue
 		}
-		if fieldName == "oauthRemoved" {
-			// Write-only update flag, never persisted (see above)
+		if fieldName == "oauthRemoved" || fieldName == "idleSleepRemoved" {
+			// Write-only update flags, never persisted (see above)
 			continue
 		}
 		if !upstreamFields[fieldName] {
