@@ -454,6 +454,12 @@
       "debugSearch": {
         "label": "Verbose tool-search debugging"
       }
+    },
+    "idleSleepResolution": {
+      "effectiveLabel": "Effective: {value}",
+      "off": "Off",
+      "fromDefault": "from the built-in default",
+      "fromConfig": "from the configuration file"
     }
   },
   "view": {
@@ -540,7 +546,9 @@
     "regenerateTitle": "Generate a new {label}?",
     "regenerateBody": "A new random value will replace the current one in the field. Nothing changes until you click {save} — after saving you'll need to update connected clients and restart.",
     "generate": "Generate",
-    "resetToDefault": "Reset to default"
+    "resetToDefault": "Reset to default",
+    "usingBuiltInDefault": "Using the built-in default",
+    "setInGlobalConfiguration": "Set in the global configuration"
   },
   "settingsSection": {
     "noMatches": "No settings match your search.",
