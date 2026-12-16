@@ -10,7 +10,7 @@ import (
 
 const OAuthRemoteCallbackPrefix = "/oauth/callback/"
 
-// OAuthCallbackBaseURLLoopback is the per-server oauth.callback_base_url value
+// OAuthCallbackBaseURLLoopback is the per-server oauth_callback_base_url value
 // that opts a server out of the global oauth_callback_base_url (issue #2253):
 // the server keeps the loopback callback. It is not an origin, so it is valid
 // only per server; an empty per-server value means "inherit the global".
@@ -18,7 +18,7 @@ const OAuthCallbackBaseURLLoopback = "loopback"
 
 // EffectiveOAuthCallbackBaseURL is the one place that resolves the callback
 // base URL a server's OAuth flow uses: the server's own
-// oauth.callback_base_url when set, none when it is
+// oauth_callback_base_url when set, none when it is
 // OAuthCallbackBaseURLLoopback, otherwise the global default. An empty
 // result means the loopback callback.
 func EffectiveOAuthCallbackBaseURL(global string, server *ServerConfig) string {
@@ -48,15 +48,15 @@ func ValidateOAuthCallbackBaseURL(raw string) error {
 	}
 	u, err := url.Parse(raw)
 	if err != nil || strings.TrimSpace(raw) != raw || u == nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Opaque != "" || (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.ForceQuery || strings.Contains(raw, "#") {
-		return fmt.Errorf("oauth.callback_base_url must be an absolute HTTPS origin without credentials, path, query or fragment")
+		return fmt.Errorf("oauth_callback_base_url must be an absolute HTTPS origin without credentials, path, query or fragment")
 	}
 	if port := u.Port(); port != "" {
 		if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 {
-			return fmt.Errorf("oauth.callback_base_url port %q must be between 1 and 65535", port)
+			return fmt.Errorf("oauth_callback_base_url port %q must be between 1 and 65535", port)
 		}
 	}
 	if host := u.Hostname(); strings.HasPrefix(u.Host, "[") && net.ParseIP(host) == nil {
-		return fmt.Errorf("oauth.callback_base_url host %q is not a valid IPv6 literal", host)
+		return fmt.Errorf("oauth_callback_base_url host %q is not a valid IPv6 literal", host)
 	}
 	return nil
 }

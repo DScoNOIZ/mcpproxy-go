@@ -3007,7 +3007,7 @@ func (c *Config) oauthRedirectURIErrors() []ValidationError {
 		if server == nil || server.OAuth == nil {
 			continue
 		}
-		if err := ValidateOAuthCallbackBaseURL(server.OAuth.CallbackBaseURL); err != nil {
+		if err := validateServerOAuthCallbackBaseURL(server.OAuth.CallbackBaseURL); err != nil {
 			errors = append(errors, ValidationError{
 				Field: fmt.Sprintf("mcpServers[%d].oauth.callback_base_url", i), Message: err.Error(),
 			})
