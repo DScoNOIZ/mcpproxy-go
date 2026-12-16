@@ -1006,7 +1006,7 @@
     "scanCleanReview": "Last scan: clean, still needs review",
     "scanWarningsReview": "Last scan: {count} warning, needs review | Last scan: {count} warnings, needs review",
     "scanDangerousReview": "Last scan: dangerous findings, needs review",
-    "cleanScanHeld": "Clean scan, {count} tool held | Clean scan, {count} tools held",
+    "cleanScanHeld": "Clean scan · {count} tool held | Clean scan · {count} tools held",
     "scanClean": "Scan clean",
     "scanWarnings": "{count} scan warning | {count} scan warnings",
     "scanDangerous": "Scan: dangerous findings",

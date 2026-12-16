@@ -3,8 +3,12 @@ import type { Server } from '@/types'
 import { deriveTrustModeState, TRUST_MODES } from '@/utils/trustMode'
 
 // Translated on access, never at module load: the locale can change at runtime.
-const t = (key: string, params?: Record<string, unknown>): string =>
-  params ? i18n.global.t(key, params) : i18n.global.t(key)
+const t = (key: string, params?: Record<string, unknown>, plural?: number): string =>
+  plural !== undefined
+    ? i18n.global.t(key, params ?? {}, plural)
+    : params
+      ? i18n.global.t(key, params)
+      : i18n.global.t(key)
 
 // Facts that used to live on the server card. They moved out of the Servers
 // row (Spec 134 FR-020) and are shown on the first screen of server detail
@@ -33,7 +37,7 @@ export function securityBadgeText(server: Server): string {
   const scan = server.security_scan
   if (!scan) return ''
   const held = quarantineToolCount(server)
-  if (scan.status === 'clean' && held > 0) return `Clean scan · ${held} tool${held !== 1 ? 's' : ''} held`
+  if (scan.status === 'clean' && held > 0) return t('misc.serverDetailFacts.cleanScanHeld', { count: held }, held)
   switch (scan.status) {
     case 'clean': return 'Clean'
     case 'warnings': {
