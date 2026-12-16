@@ -59,7 +59,7 @@ export function scanFact(server: Pick<Server, 'security_scan' | 'quarantined' | 
   switch (scan.status) {
     case 'clean':
       return held > 0
-        ? { text: i18n.global.t('misc.serverDetailFacts.cleanScanHeld', { count: held }), tone: 'review', warnings }
+        ? { text: i18n.global.t('misc.serverDetailFacts.cleanScanHeld', { count: held }, held), tone: 'review', warnings }
         : { text: i18n.global.t('misc.serverDetailFacts.scanClean'), tone: 'ok', warnings }
     case 'warnings': return { text: i18n.global.t('misc.serverDetailFacts.scanWarnings', { count: warnings }), tone: 'review', warnings }
     case 'dangerous': return { text: i18n.global.t('misc.serverDetailFacts.scanDangerous'), tone: 'error', warnings }
