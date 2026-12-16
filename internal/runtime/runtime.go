@@ -677,6 +677,13 @@ func New(cfg *config.Config, cfgPath string, logger *zap.Logger) (*Runtime, erro
 	supervisorInstance.SetInspectionExemptionHold(func(name string) bool {
 		return oauth.IsManualFlowActive(name) || managed.URLSignInInProgress(name)
 	})
+	// Adaptive idle-sleep gap history lives in the storage record (runtime
+	// state, Spec 116-clean: the live config never carries it), so it survives
+	// restarts; the supervisor reads it once per server when counters are
+	// first allocated.
+	if storageManager != nil {
+		supervisorInstance.SetIdleGapsLoader(storageManager.GetUpstreamIdleGaps)
+	}
 
 	// Initialize OAuth refresh manager for proactive token refresh
 	// Uses storageManager as the token store and global coordinator for flow coordination

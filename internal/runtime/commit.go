@@ -596,6 +596,21 @@ func serverNameSet(cfg *config.Config) map[string]bool {
 	return out
 }
 
+// withStoredIdleGaps carries the stored row's adaptive idle-sleep gap history
+// onto a row the commit is about to rewrite. The live configuration never
+// carries gaps (they are runtime state the supervisor persists out of band),
+// so without this carry a rewrite for an unrelated field change would drop
+// the history. The input config is never mutated: the copy is shallow, and
+// the gap slice is the stored row's own slice (records are write-once here).
+func withStoredIdleGaps(sc, stored *config.ServerConfig) *config.ServerConfig {
+	if sc == nil || stored == nil || len(stored.IdleSleepGaps) == 0 {
+		return sc
+	}
+	merged := *sc
+	merged.IdleSleepGaps = stored.IdleSleepGaps
+	return &merged
+}
+
 func sameNameSet(a, b map[string]bool) bool {
 	if len(a) != len(b) {
 		return false
@@ -740,7 +755,7 @@ func (r *Runtime) commitLocked(reason string, fn func(tx *CommitTx) error) (*Com
 			sg := gens[sc.Name]
 			row, ok := stored[sc.Name]
 			if replaced[sc.Name] || !ok || row.Stamp != sg || !storage.ServerRowMatches(sc, row.Config) {
-				batch.Saves = append(batch.Saves, storage.ServerSave{Config: sc, Stamp: sg})
+				batch.Saves = append(batch.Saves, storage.ServerSave{Config: withStoredIdleGaps(sc, row.Config), Stamp: sg})
 			}
 		}
 		next := serverNameSet(tx.next)

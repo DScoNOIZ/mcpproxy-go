@@ -168,6 +168,7 @@ func upstreamRecordFromConfig(serverConfig *config.ServerConfig) *UpstreamRecord
 		UpstreamInstructions:     serverConfig.UpstreamInstructions,
 		ExposeResources:          serverConfig.ExposeResources,
 		ClientFeatures:           serverConfig.ClientFeatures,
+		IdleSleepGaps:            serverConfig.IdleSleepGaps,
 	}
 }
 
@@ -220,6 +221,7 @@ func serverConfigFromRecord(record *UpstreamRecord) *config.ServerConfig {
 		UpstreamInstructions:     record.UpstreamInstructions,
 		ExposeResources:          record.ExposeResources,
 		ClientFeatures:           record.ClientFeatures,
+		IdleSleepGaps:            record.IdleSleepGaps,
 	}
 }
 
@@ -268,6 +270,28 @@ func (m *Manager) GetUpstreamServer(name string) (*config.ServerConfig, error) {
 	}
 
 	return serverConfigFromRecord(record), nil
+}
+
+// GetUpstreamIdleGaps returns the persisted adaptive idle-sleep gap history
+// for a server, or nil when the row is absent or its record is corrupt. The
+// returned slice is a copy; never shares storage with the caller.
+func (m *Manager) GetUpstreamIdleGaps(name string) []time.Duration {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+
+	return m.db.GetUpstreamIdleGaps(name)
+}
+
+// SaveUpstreamIdleGaps persists the adaptive idle-sleep gap history for a
+// server without rewriting any other field of its row — in particular the
+// commit stamps and quarantine state survive byte for byte. An absent row is
+// a no-op; a corrupt row is an error the caller logs and forgets (next load
+// treats the history as empty).
+func (m *Manager) SaveUpstreamIdleGaps(name string, gaps []time.Duration) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	return m.db.SaveUpstreamIdleGaps(name, gaps)
 }
 
 // ListUpstreamServers returns all upstream servers

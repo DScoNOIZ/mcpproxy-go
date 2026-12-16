@@ -114,11 +114,10 @@ const (
 	// decode zero-valued Config documents that never see the constructor.
 	// An UNSET key resolves to idle sleep ON, adaptive, 15m and [15m, 2h];
 	// an explicit pointer to 0 still disables that scope.
-	idleSleepModeFixed      = "fixed"
-	idleSleepModeAdaptive   = "adaptive"
-	defaultIdleSleepTimeout = 15 * time.Minute
-	defaultIdleSleepMin     = 15 * time.Minute
-	defaultIdleSleepMax     = 2 * time.Hour
+	idleSleepModeFixed    = "fixed"
+	idleSleepModeAdaptive = "adaptive"
+	defaultIdleSleepMin   = 15 * time.Minute
+	defaultIdleSleepMax   = 2 * time.Hour
 	// Validation bounds are independent of the defaults: a user may still
 	// choose any interval in {0} ∪ [1m, 24h] even though unset resolves to
 	// 15m/2h.
@@ -146,6 +145,11 @@ const (
 	defaultHTTPWriteTimeout = 120 * time.Second
 	defaultHTTPIdleTimeout  = 180 * time.Second
 )
+
+// defaultIdleSleepTimeout is a var (not const) so TestIdleSleepDefaultFlip can
+// flip the built-in default and prove unset servers follow it (FR-039). The
+// test restores the previous value via t.Cleanup and does not run parallel.
+var defaultIdleSleepTimeout = 15 * time.Minute
 
 // resolveHTTPTimeout applies the tri-state contract shared by the three HTTP
 // server deadlines (GH #965): nil = the built-in default, a pointer to 0 =
@@ -1070,6 +1074,16 @@ type ServerConfig struct {
 	IdleSleepMin         *Duration        `json:"idle_sleep_min,omitempty" mapstructure:"idle_sleep_min" swaggertype:"string"`
 	IdleSleepMax         *Duration        `json:"idle_sleep_max,omitempty" mapstructure:"idle_sleep_max" swaggertype:"string"`
 	IdleSleepWarmWindows []IdleWarmWindow `json:"idle_sleep_warm_windows,omitempty" mapstructure:"idle_sleep_warm_windows"`
+	// IdleSleepGaps is the persisted adaptive-mode gap history (up to 8
+	// durations in nanoseconds). Runtime state, not configuration: the live
+	// configuration (built from the file and committed through the commit
+	// pipeline) never sets it, so config file saves never write it. It lives
+	// in the BBolt UpstreamRecord, is written out of band by the runtime's
+	// targeted SaveUpstreamIdleGaps and read back by the supervisor's injected
+	// gaps loader. The config<->record DTO mappings still copy it, so a full
+	// record round-trip (e.g. the admission gate's read-modify-write) never
+	// drops the history.
+	IdleSleepGaps []time.Duration `json:"idle_sleep_gaps,omitempty" mapstructure:"idle_sleep_gaps"`
 
 	// Per-server concurrency overrides — scope (c) of FR-020 (spec 093, #955).
 	// Tri-state per setting, exactly like HealthCheckInterval: absent = inherit

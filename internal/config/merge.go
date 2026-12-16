@@ -372,6 +372,25 @@ func MergeServerConfig(base, patch *ServerConfig, opts MergeOptions) (*ServerCon
 		merged.InitTimeout = &it
 	}
 
+	// IdleSleepTimeout (Spec 144 FR-033/FR-037): tri-state like WakeTimeout,
+	// plus the explicit-null remove marker (carried as a remove marker by the
+	// MCP door via IdleSleepRemoved handling): absent keeps base, a value
+	// replaces (including explicit 0s), null clears.
+	if opts.ShouldRemove("idle_sleep_timeout") {
+		if base.IdleSleepTimeout != nil {
+			if diff != nil {
+				diff.Removed = append(diff.Removed, "idle_sleep_timeout")
+			}
+			merged.IdleSleepTimeout = nil
+		}
+	} else if patch.IdleSleepTimeout != nil {
+		it := *patch.IdleSleepTimeout
+		if diff != nil && (base.IdleSleepTimeout == nil || *base.IdleSleepTimeout != it) {
+			diff.Modified["idle_sleep_timeout"] = FieldChange{Path: "idle_sleep_timeout", From: base.IdleSleepTimeout, To: patch.IdleSleepTimeout}
+		}
+		merged.IdleSleepTimeout = &it
+	}
+
 	// WakeTimeout (sleep wake budget): same tri-state patch semantics as
 	// InitTimeout — a non-nil pointer sets/replaces the override, nil keeps the
 	// base value already carried by CopyServerConfig.
@@ -720,6 +739,9 @@ func CopyServerConfig(src *ServerConfig) *ServerConfig {
 	}
 	if src.IdleSleepWarmWindows != nil {
 		dst.IdleSleepWarmWindows = append([]IdleWarmWindow(nil), src.IdleSleepWarmWindows...)
+	}
+	if src.IdleSleepGaps != nil {
+		dst.IdleSleepGaps = append([]time.Duration(nil), src.IdleSleepGaps...)
 	}
 
 	// Per-server concurrency overrides (spec 093): tri-state pointers copied by

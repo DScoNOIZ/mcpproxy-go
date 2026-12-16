@@ -344,6 +344,11 @@ type UpstreamRecord struct {
 	// rebuilds the JSON server list from these records, so a REST/UI-set value
 	// would be wiped on the next save. JSON tag matches config.ServerConfig.
 	WakeTimeout *config.Duration `json:"wake_timeout,omitempty"`
+	// IdleSleepGaps stores the adaptive idle-sleep gap history (up to 8 durations)
+	// so it survives restarts and reconnects. JSON array of nanosecond durations.
+	// Only populated when adaptive mode is used. Safe to omit/empty: on load
+	// an absent or corrupt value is treated as no history (fresh start).
+	IdleSleepGaps []time.Duration `json:"idle_sleep_gaps,omitempty"`
 	// Spec 084: per-server toon_output override ("" = inherit global),
 	// persisted so the override survives a restart and a SaveConfiguration
 	// rebuild of the JSON server list.

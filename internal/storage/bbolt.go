@@ -359,6 +359,63 @@ func (b *BoltDB) GetUpstream(id string) (*UpstreamRecord, error) {
 	return record, err
 }
 
+// GetUpstreamIdleGaps returns the persisted adaptive idle-sleep gap history
+// for a server, or nil when the row is absent or its record is corrupt. The
+// returned slice is always a copy, so the caller can never alias the stored
+// record.
+func (b *BoltDB) GetUpstreamIdleGaps(name string) []time.Duration {
+	var gaps []time.Duration
+
+	_ = b.db.View(func(tx *bbolt.Tx) error {
+		bucket := tx.Bucket([]byte(UpstreamsBucket))
+		if bucket == nil {
+			return nil
+		}
+		data := bucket.Get([]byte(name))
+		if data == nil {
+			return nil
+		}
+		record := &UpstreamRecord{}
+		if record.UnmarshalBinary(data) != nil {
+			return nil // corrupt record: treated as no history (fresh start)
+		}
+		gaps = append([]time.Duration(nil), record.IdleSleepGaps...)
+		return nil
+	})
+
+	return gaps
+}
+
+// SaveUpstreamIdleGaps updates ONLY the adaptive idle-sleep gap history of an
+// existing row, in one bbolt Update transaction. Every other stored field —
+// the commit stamps (Generation/Incarnation/OAuthEpoch, which a full
+// SaveUpstreamServer write of a stamp-less config-built record would zero),
+// the quarantine guard, credentials — stays exactly as stored. A row that
+// does not exist is a no-op: gaps belong to a stored server, never create one.
+func (b *BoltDB) SaveUpstreamIdleGaps(name string, gaps []time.Duration) error {
+	return b.db.Update(func(tx *bbolt.Tx) error {
+		bucket := tx.Bucket([]byte(UpstreamsBucket))
+		if bucket == nil {
+			return fmt.Errorf("upstreams bucket not found")
+		}
+		data := bucket.Get([]byte(name))
+		if data == nil {
+			return nil // absent row: nothing to persist
+		}
+		record := &UpstreamRecord{}
+		if err := record.UnmarshalBinary(data); err != nil {
+			return fmt.Errorf("upstream record %s is corrupt, not writing idle gaps: %w", name, err)
+		}
+		record.IdleSleepGaps = append([]time.Duration(nil), gaps...)
+		record.Updated = time.Now()
+		out, err := record.MarshalBinary()
+		if err != nil {
+			return err
+		}
+		return bucket.Put([]byte(name), out)
+	})
+}
+
 // ListUpstreams returns all upstream server records
 func (b *BoltDB) ListUpstreams() ([]*UpstreamRecord, error) {
 	var records []*UpstreamRecord

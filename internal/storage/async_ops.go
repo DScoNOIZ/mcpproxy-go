@@ -215,6 +215,7 @@ func (am *AsyncManager) saveServerSync(serverConfig *config.ServerConfig) error 
 		IdleSleepMin:             serverConfig.IdleSleepMin,
 		IdleSleepMax:             serverConfig.IdleSleepMax,
 		IdleSleepWarmWindows:     serverConfig.IdleSleepWarmWindows,
+		IdleSleepGaps:            serverConfig.IdleSleepGaps,
 		WakeTimeout:              serverConfig.WakeTimeout,
 		ToonOutput:               serverConfig.ToonOutput,
 		MaxConcurrentRequests:    serverConfig.MaxConcurrentRequests,

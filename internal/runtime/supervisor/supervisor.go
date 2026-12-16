@@ -193,6 +193,12 @@ type Supervisor struct {
 	// expiry is reached, and the most it outlives the login that held it.
 	exemptionHoldGrace time.Duration
 
+	// idleGapsLoader reads a server's persisted adaptive idle-sleep gap
+	// history from storage (runtime state that survives restarts). Set via
+	// SetIdleGapsLoader before Start; read only from updateSnapshot while a
+	// server's counters are first allocated, so no extra synchronization.
+	idleGapsLoader func(serverName string) []time.Duration
+
 	// Circuit breaker for inspection failures (Phase 2: Issue #105 stability)
 	inspectionFailures   map[string]*inspectionFailureInfo
 	inspectionFailuresMu sync.RWMutex
@@ -1155,7 +1161,11 @@ func (s *Supervisor) updateSnapshot(configSnapshot *configsvc.Snapshot, actualSt
 					zap.String("reason", wakeReasonOnUse))
 			}
 			if state.Idle == nil && adaptiveIdleSleepEnabled(configSnapshot.Config, srv) {
-				state.Idle = &idlesleep.Counters{}
+				// First allocation of this server's adaptive counters: seed it
+				// with the persisted gap history from storage so the adaptive
+				// timeout survives restarts. Nil loader, absent row or corrupt
+				// record all mean no history (fresh start).
+				state.Idle = &idlesleep.Counters{Gaps: s.loadIdleGaps(srv.Name)}
 			}
 			if wakeEdge && state.Idle != nil {
 				// A wake is a new connection: restart the adaptive hysteresis
@@ -2413,6 +2423,33 @@ func (s *Supervisor) SetInspectionExemptionHold(hold func(serverName string) boo
 	s.inspectionExemptionsMu.Lock()
 	defer s.inspectionExemptionsMu.Unlock()
 	s.exemptionHold = hold
+}
+
+// SetIdleGapsLoader installs the reader for the persisted adaptive idle-sleep
+// gap history (storage-owned runtime state). The runtime passes the storage
+// read; the supervisor calls it at most once per server, when its adaptive
+// counters are first allocated. A nil loader, an absent row or a corrupt
+// record all resolve to nil gaps: the server starts with no history. Call it
+// before Start.
+func (s *Supervisor) SetIdleGapsLoader(loader func(serverName string) []time.Duration) {
+	s.idleGapsLoader = loader
+}
+
+// loadIdleGaps resolves a server's persisted gap history; nil when no loader
+// is installed. The loader owns its copy semantics (storage returns a fresh
+// slice), so the result may be handed to Counters directly.
+func (s *Supervisor) loadIdleGaps(serverName string) []time.Duration {
+	if s.idleGapsLoader == nil {
+		return nil
+	}
+	gaps := s.idleGapsLoader(serverName)
+	// Counters.Gaps is bounded to 8 by idlesleep.appendBoundedGap; clamp a
+	// loaded history the same way so a hand-edited or legacy oversized record
+	// can never break the invariant (keep the most recent 8).
+	if len(gaps) > 8 {
+		gaps = gaps[len(gaps)-8:]
+	}
+	return gaps
 }
 
 // heldPastExpiryLocked is the one place an expired exemption is either
