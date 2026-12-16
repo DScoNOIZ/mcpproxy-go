@@ -545,6 +545,7 @@
     "regenerateBody": "A new random value will replace the current one in the field. Nothing changes until you click {save} — after saving you'll need to update connected clients and restart.",
     "generate": "Generate",
     "resetToDefault": "Reset to default",
+    "useDefault": "Use default",
     "usingBuiltInDefault": "Using the built-in default",
     "setInGlobalConfiguration": "Set in the global configuration"
   },
