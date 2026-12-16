@@ -3,7 +3,6 @@ package upstream
 import (
 	"context"
 	"fmt"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -33,11 +32,11 @@ func createTestManagerWithClient(t *testing.T, serverConfig *config.ServerConfig
 
 	manager := &Manager{
 		clients:        make(map[string]*managed.Client),
-		loggerPtr:      atomic.Pointer[zap.Logger]{},
+		logger:         zap.NewNop(),
 		storage:        db,
 		secretResolver: secret.NewTestWildcardResolver(),
 	}
-	manager.loggerPtr.Store(logger)
+	manager.logger = logger
 
 	client, err := managed.NewClient(
 		serverConfig.Name,

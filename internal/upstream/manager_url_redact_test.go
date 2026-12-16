@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -52,11 +51,11 @@ func TestConnectAll_DoesNotLogTheConfiguredURLCredential(t *testing.T) {
 
 	manager := &Manager{
 		clients:        make(map[string]*managed.Client),
-		loggerPtr:      atomic.Pointer[zap.Logger]{},
+		logger:         zap.NewNop(),
 		storage:        db,
 		secretResolver: secret2Resolver(),
 	}
-	manager.loggerPtr.Store(logger)
+	manager.logger = logger
 	client, err := managed.NewClient(serverConfig.Name, serverConfig, logger, nil, &config.Config{}, db, secret2Resolver())
 	require.NoError(t, err)
 	manager.clients[serverConfig.Name] = client
@@ -112,11 +111,11 @@ func TestGetStats_MasksURLAndErrorCredentials(t *testing.T) {
 
 	manager := &Manager{
 		clients:        make(map[string]*managed.Client),
-		loggerPtr:      atomic.Pointer[zap.Logger]{},
+		logger:         zap.NewNop(),
 		storage:        db,
 		secretResolver: secret2Resolver(),
 	}
-	manager.loggerPtr.Store(logger)
+	manager.logger = logger
 	manager.globalConfig.Store(&config.Config{})
 	client, err := managed.NewClient(serverConfig.Name, serverConfig, logger, nil, &config.Config{}, db, secret2Resolver())
 	require.NoError(t, err)
@@ -156,11 +155,11 @@ func TestGetStats_MasksURLEvenWhenRevealSet(t *testing.T) {
 
 	manager := &Manager{
 		clients:        make(map[string]*managed.Client),
-		loggerPtr:      atomic.Pointer[zap.Logger]{},
+		logger:         zap.NewNop(),
 		storage:        db,
 		secretResolver: secret2Resolver(),
 	}
-	manager.loggerPtr.Store(logger)
+	manager.logger = logger
 	manager.globalConfig.Store(&config.Config{RevealSecretHeaders: true})
 	client, err := managed.NewClient(serverConfig.Name, serverConfig, logger, nil, &config.Config{}, db, secret2Resolver())
 	require.NoError(t, err)

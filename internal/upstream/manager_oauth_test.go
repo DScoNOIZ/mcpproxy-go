@@ -2,7 +2,6 @@ package upstream
 
 import (
 	"errors"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -79,11 +78,11 @@ func TestRefreshOAuthToken_DynamicOAuthDiscovery(t *testing.T) {
 	// Create the manager with a client for this server
 	manager := &Manager{
 		clients:        make(map[string]*managed.Client),
-		loggerPtr:      atomic.Pointer[zap.Logger]{},
+		logger:         zap.NewNop(),
 		storage:        db,
 		secretResolver: secret.NewTestWildcardResolver(),
 	}
-	manager.loggerPtr.Store(logger)
+	manager.logger = logger
 
 	// Create a managed client for the server
 	client, err := managed.NewClient(
@@ -140,11 +139,11 @@ func TestRefreshOAuthToken_StaticOAuthConfig(t *testing.T) {
 
 	manager := &Manager{
 		clients:        make(map[string]*managed.Client),
-		loggerPtr:      atomic.Pointer[zap.Logger]{},
+		logger:         zap.NewNop(),
 		storage:        db,
 		secretResolver: secret.NewTestWildcardResolver(),
 	}
-	manager.loggerPtr.Store(logger)
+	manager.logger = logger
 
 	client, err := managed.NewClient(
 		"test-static-oauth",
@@ -173,10 +172,10 @@ func TestRefreshOAuthToken_ServerNotFound(t *testing.T) {
 	logger := zap.NewNop()
 
 	manager := &Manager{
-		clients:   make(map[string]*managed.Client),
-		loggerPtr: atomic.Pointer[zap.Logger]{},
+		clients: make(map[string]*managed.Client),
+		logger:  zap.NewNop(),
 	}
-	manager.loggerPtr.Store(logger)
+	manager.logger = logger
 
 	err := manager.RefreshOAuthToken("non-existent-server")
 
@@ -247,13 +246,13 @@ func TestScanForNewTokens_OnlyOnNewToken(t *testing.T) {
 
 	manager := &Manager{
 		clients:           make(map[string]*managed.Client),
-		loggerPtr:         atomic.Pointer[zap.Logger]{},
+		logger:            zap.NewNop(),
 		storage:           db,
 		secretResolver:    secret.NewTestWildcardResolver(),
 		tokenReconnect:    make(map[string]time.Time),
 		tokenFingerprints: make(map[string]string),
 	}
-	manager.loggerPtr.Store(logger)
+	manager.logger = logger
 
 	client, err := managed.NewClient("parked-server", serverConfig, logger, nil, &config.Config{}, db, secret.NewTestWildcardResolver())
 	require.NoError(t, err)
