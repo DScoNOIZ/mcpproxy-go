@@ -235,7 +235,7 @@ import {
   type SettingField,
   type SettingsAccordion,
 } from '@/views/settings/fields'
-import { backendIdleSleepResolution, idleSleepResolutionLabel, type IdleSleepResolution } from '@/utils/idleSleep'
+import { backendIdleSleepResolution, type IdleSleepResolution } from '@/utils/idleSleep'
 import api from '@/services/api'
 import { useOnboardingStore } from '@/stores/onboarding'
 import { lockedKeysChanged, telemetrySettingLock } from '@/utils/telemetryState'
@@ -255,7 +255,10 @@ const idleGlobalResolution = ref<IdleSleepResolution | null>(null)
 const generalFields = computed<SettingField[]>(() =>
   GENERAL_FIELDS.map((f) => {
     if (f.key !== 'idle_sleep_timeout' || !idleGlobalResolution.value) return f
-    return { ...f, effectiveLabel: `Effective: ${idleSleepResolutionLabel(idleGlobalResolution.value)}` }
+    const res = idleGlobalResolution.value
+    const label = res.off ? t('settings.fields.idleSleepResolution.off') : res.timeout
+    const source = res.source === 'default' ? t('settings.fields.idleSleepResolution.fromDefault') : t('settings.fields.idleSleepResolution.fromConfig')
+    return { ...f, effectiveLabel: t('settings.fields.idleSleepResolution.effectiveLabel', { value: `${label} · ${source}` }) }
   })
 )
 const serverEditionFields = SERVER_EDITION_FIELDS
