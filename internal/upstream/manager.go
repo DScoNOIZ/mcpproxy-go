@@ -153,9 +153,21 @@ type Manager struct {
 	// (Spec 144 FR-016). Guarded by retainedPromptsMu.
 	retainedPromptsMu sync.Mutex
 	retainedPrompts   map[string][]mcp.Prompt
-	storage           *storage.BoltDB
-	notificationMgr   *NotificationManager
-	secretResolver    *secret.Resolver
+	// retainedResources keeps the last successfully listed resources, the
+	// resource templates and the stamp they were read from, per server. A
+	// sleeping server cannot answer resources/list, so the aggregate serves
+	// this retained copy until the server wakes and re-lists (Spec 144
+	// FR-014/FR-016). Each half keeps its own completeness. Guarded by
+	// retainedResourcesMu.
+	retainedResourcesMu              sync.Mutex
+	retainedResources                map[string][]mcp.Resource
+	retainedResourceTemplates        map[string][]mcp.ResourceTemplate
+	retainedResourceStamps           map[string]ResourceStamp
+	retainedResourceComplete         map[string]bool
+	retainedResourceTemplateComplete map[string]bool
+	storage                          *storage.BoltDB
+	notificationMgr                  *NotificationManager
+	secretResolver                   *secret.Resolver
 	// secretResolverMu guards secretResolver, which SetSecretResolver swaps on
 	// a secret_file_dirs hot reload while connects read it.
 	secretResolverMu sync.RWMutex
@@ -2897,6 +2909,17 @@ func (m *Manager) retryConnection(serverName string, want commitview.CredentialB
 			return
 		}
 
+		// Spec 144 FR-015/FR-021b: a sleeping server is never started by a
+		// background path. The OAuth completion monitor is one (config-change
+		// and token-monitor triggers reach here too), so check before the
+		// teardown below, which would erase the sleep marker. A front-door
+		// call or a manual door wakes the server instead.
+		if m.serverIsSleeping(serverName) {
+			m.logger().Info("Connection retry skipped: server is sleeping",
+				zap.String("server", serverName))
+			return
+		}
+
 		// Important: Ensure a clean reconnect only if not already connected.
 		// Managed state guards above should make this idempotent.
 		if derr := client.DisconnectForReconnect(); derr != nil {
@@ -4263,6 +4286,16 @@ func (m *Manager) RefreshOAuthToken(serverName string) error {
 	// refresh; the gate refuses its token request in any case.
 	if !exists || client.Retired() {
 		return fmt.Errorf("server not found: %s", serverName)
+	}
+
+	// Spec 144 FR-015/FR-021b: a sleeping server is never touched by this
+	// background path. The refresh would dial through its reconnect
+	// fallback, and the next wake resolves the launch (secrets and tokens)
+	// afresh anyway.
+	if m.serverIsSleeping(serverName) {
+		m.logger().Debug("OAuth token refresh skipped: server is sleeping",
+			zap.String("server", serverName))
+		return nil
 	}
 
 	// Check if server uses OAuth via either static config or dynamic discovery

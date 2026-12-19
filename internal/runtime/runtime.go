@@ -1674,6 +1674,17 @@ func (r *Runtime) NotifySecretsChanged(ctx context.Context, operation, secretNam
 		if !server.Enabled {
 			continue
 		}
+		// Spec 144 FR-015/FR-021b: a sleeping server is never restarted by
+		// this background path. Its next wake resolves secrets afresh, so the
+		// change is picked up then without undoing the sleep.
+		if r.supervisor != nil {
+			if st, ok := r.supervisor.CurrentSnapshot().Servers[server.Name]; ok && st != nil && st.Sleeping {
+				r.logger.Info("Skipping secret-change restart: server is sleeping",
+					zap.String("server", server.Name),
+					zap.String("secret_name", secretName))
+				continue
+			}
+		}
 		if serverReferencesSecret(server, secretRef) {
 			affectedServers = append(affectedServers, server.Name)
 		}

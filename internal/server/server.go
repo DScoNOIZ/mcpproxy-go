@@ -6267,6 +6267,16 @@ func (p *configServerInfoProvider) EnsureConnected(ctx context.Context, serverNa
 		return fmt.Errorf("server instance not available")
 	}
 
+	// Spec 144 FR-015: a background scan never starts a sleeping server.
+	// A person-started scan's wake authority (FR-023) is not threaded here
+	// yet - that is a deferred follow-up - so the caller is told to wake the
+	// server instead of having the scan undo the sleep.
+	if supervisor := p.server.runtime.Supervisor(); supervisor != nil {
+		if ss, exists := supervisor.StateView().Snapshot().Servers[serverName]; exists && ss != nil && ss.Sleeping {
+			return fmt.Errorf("server %s is sleeping; wake it with a call or 'mcpproxy upstream restart %s' before scanning", serverName, serverName)
+		}
+	}
+
 	// For quarantined servers, grant inspection exemption before restart.
 	// Without this, the supervisor refuses to connect quarantined servers.
 	supervisor := p.server.runtime.Supervisor()

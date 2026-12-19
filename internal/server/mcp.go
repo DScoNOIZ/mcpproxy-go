@@ -1500,6 +1500,15 @@ func (p *MCPProxyServer) getPromptAggregated(ctx context.Context, name string, a
 		requestID = mintCorrelationID("prompts_get", serverName, promptName)
 	}
 
+	// Spec 144 FR-018: a sleeping server is woken at the front door; the
+	// post-wake re-check refuses a prompt that changed while it slept
+	// (FR-020). It is a no-op for a connected server.
+	if serverName != "" {
+		if err := p.wakePromptForGet(ctx, serverName, name); err != nil {
+			return nil, err
+		}
+	}
+
 	// F12 size cap already applied inside Manager.GetPrompt.
 	result, err := p.upstreamManager.GetPrompt(ctx, name, args)
 
