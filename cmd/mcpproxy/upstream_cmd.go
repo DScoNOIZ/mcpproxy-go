@@ -369,6 +369,7 @@ Examples:
 	upstreamPatchArgs         []string
 	upstreamPatchClearArgs    bool
 	upstreamPatchOAuthJSON    string
+	upstreamPatchIdleSleep    string
 
 	// Import command flags
 	upstreamImportServer       string
@@ -458,6 +459,7 @@ func init() {
 	upstreamPatchCmd.Flags().BoolVar(&upstreamPatchClearArgs, "clear-args", false, "Remove all arguments from a stdio server's command")
 	upstreamPatchCmd.Flags().StringVar(&upstreamPatchOAuthJSON, "oauth-json", "", "OAuth block as a JSON object; REPLACES the stored block (fields it omits are cleared), or null to remove it. The masked client_secret shown by the API keeps the stored secret")
 	upstreamPatchCmd.Flags().StringVar(&upstreamPatchInitTimeout, "init-timeout", "", "MCP initialize handshake deadline as a duration (e.g. '120s', '3m'); raise for upstreams that warm up before responding to initialize")
+	upstreamPatchCmd.Flags().StringVar(&upstreamPatchIdleSleep, "idle-sleep-timeout", "", "Idle-sleep timeout for this server as a duration (e.g. '15m'), '0s' to never sleep, or 'inherit' to clear the override and use the global value")
 
 	// Inspect command flags
 	upstreamInspectCmd.Flags().StringVar(&upstreamInspectTool, "tool", "", "Show details for a specific tool")
@@ -2845,6 +2847,12 @@ type upstreamPatchInput struct {
 	// OAuthJSONSet is whether --oauth-json was given at all, so an empty
 	// value (an unset shell variable) is refused instead of ignored.
 	OAuthJSONSet bool
+	// IdleSleep is --idle-sleep-timeout: a duration, "0s" for never, or
+	// "inherit" to clear the per-server override (a JSON null).
+	IdleSleep string
+	// IdleSleepSet tells an explicit empty value (an error) from an
+	// omitted flag.
+	IdleSleepSet bool
 }
 
 // splitUpstreamPatchArgs separates the server name from the optional command
@@ -2883,8 +2891,8 @@ func buildUpstreamPatchBody(in upstreamPatchInput) (body map[string]interface{},
 	initTimeout := strings.TrimSpace(in.InitTimeout)
 	if len(in.Headers) == 0 && len(in.HeaderRemove) == 0 &&
 		len(in.Envs) == 0 && len(in.EnvRemove) == 0 && initTimeout == "" &&
-		!in.CommandSet && len(in.Args) == 0 && !in.ClearArgs && len(in.CommandLine) == 0 && !in.OAuthJSONSet {
-		return nil, nil, fmt.Errorf("at least one of --command / --arg / --clear-args / `-- command args...` / --header / --header-remove / --env / --env-remove / --init-timeout / --oauth-json must be specified")
+		!in.CommandSet && len(in.Args) == 0 && !in.ClearArgs && len(in.CommandLine) == 0 && !in.OAuthJSONSet && !in.IdleSleepSet {
+		return nil, nil, fmt.Errorf("at least one of --command / --arg / --clear-args / `-- command args...` / --header / --header-remove / --env / --env-remove / --init-timeout / --oauth-json / --idle-sleep-timeout must be specified")
 	}
 
 	// Validate --init-timeout locally so we fail fast with a clear message
@@ -2896,6 +2904,36 @@ func buildUpstreamPatchBody(in upstreamPatchInput) (body map[string]interface{},
 	}
 
 	body = map[string]interface{}{}
+
+	// Idle sleep (Spec 144 FR-004/FR-037): the per-server override is
+	// tri-state. "inherit" clears it with an explicit JSON null; a duration
+	// sets it; an omitted flag leaves it unchanged.
+	if in.IdleSleepSet {
+		v := strings.TrimSpace(in.IdleSleep)
+		switch {
+		case v == "":
+			return nil, nil, fmt.Errorf("--idle-sleep-timeout needs a value: a duration like '15m' or '0s', or 'inherit'")
+		case strings.EqualFold(v, "inherit"):
+			body["idle_sleep_timeout"] = nil
+			summary = append(summary, "idle-sleep override cleared (inherit)")
+		default:
+			d, derr := time.ParseDuration(v)
+			if derr != nil {
+				return nil, nil, fmt.Errorf("invalid --idle-sleep-timeout %q: %v (expected a duration like '15m', '0s', or 'inherit')", v, derr)
+			}
+			if d < 0 {
+				return nil, nil, fmt.Errorf("--idle-sleep-timeout must not be negative")
+			}
+			if d > 0 && d < time.Minute {
+				return nil, nil, fmt.Errorf("--idle-sleep-timeout minimum is 1m (or '0s' to never sleep)")
+			}
+			if d > 24*time.Hour {
+				return nil, nil, fmt.Errorf("--idle-sleep-timeout maximum is 24h")
+			}
+			body["idle_sleep_timeout"] = v
+			summary = append(summary, "idle-sleep timeout set")
+		}
+	}
 
 	// Command and arguments (issue #2008). `args` REPLACES the stored vector,
 	// so it is sent only when the caller asked for it; an explicit empty array
@@ -3053,6 +3091,8 @@ func runUpstreamPatch(cmd *cobra.Command, args []string) error {
 		CommandLine:  commandLine,
 		OAuthJSON:    upstreamPatchOAuthJSON,
 		OAuthJSONSet: cmd.Flags().Changed("oauth-json"),
+		IdleSleep:    upstreamPatchIdleSleep,
+		IdleSleepSet: cmd.Flags().Changed("idle-sleep-timeout"),
 	})
 	if err != nil {
 		return err
