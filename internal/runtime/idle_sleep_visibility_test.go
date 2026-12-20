@@ -101,11 +101,13 @@ func TestIdleSleepVisibility_StateViewSleepingKeepsTools(t *testing.T) {
 	assert.Zero(t, awake.ToolCount)
 }
 
-// The REST DTO omits the key when the server is awake.
+// The REST DTO omits the flat marker when the server is awake; the
+// structured sleep object is always present (Spec 144 FR-026).
 func TestIdleSleepVisibility_ContractSerialization(t *testing.T) {
 	awake, err := json.Marshal(contracts.Server{Name: "awake"})
 	require.NoError(t, err)
-	assert.NotContains(t, string(awake), "sleeping")
+	assert.NotContains(t, string(awake), `"sleeping":true`)
+	assert.Contains(t, string(awake), `"sleep":{"enabled":false,"sleeping":false}`)
 
 	asleep, err := json.Marshal(contracts.Server{Name: "sleepy", Sleeping: true})
 	require.NoError(t, err)

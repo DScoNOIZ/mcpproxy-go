@@ -277,6 +277,20 @@ components:
             non-streaming endpoints (REST, Web UI, health). Unset = 120s; "0s"
             disables it globally. MCP and SSE /events routes are exempt by design.
           type: string
+        idle_sleep_max:
+          type: string
+        idle_sleep_min:
+          description: |-
+            IdleSleepMin and IdleSleepMax bound the adaptive timeout; unset means
+            15m and 2h respectively.
+          type: string
+        idle_sleep_mode:
+          description: |-
+            Adaptive idle-sleep extras (opt-in; Spec 144 follow-ups). IdleSleepMode
+            is "fixed" (default) or "adaptive"; adaptive derives the timeout from
+            the bounded inter-call gap history clamped to [IdleSleepMin,
+            IdleSleepMax]. An explicit per-server IdleSleepTimeout forces fixed.
+          type: string
         idle_sleep_timeout:
           description: |-
             Idle sleep (issue #2098). *Duration tri-state: nil = inherit,
@@ -286,6 +300,14 @@ components:
             built-in default (0 in v1: no sleep); an explicit 0 always wins.
             IdleSleepTimeout stops an idle upstream after the resolved interval.
           type: string
+        idle_sleep_warm_windows:
+          description: |-
+            IdleSleepWarmWindows lists clock windows during which adaptive mode uses
+            the maximum timeout. At most 8 entries.
+          items:
+            $ref: '#/components/schemas/config.IdleWarmWindow'
+          type: array
+          uniqueItems: false
         init_timeout:
           description: |-
             InitTimeout is the global default deadline for an upstream's MCP
@@ -795,6 +817,15 @@ components:
         enable_web_ui:
           description: UI features
           type: boolean
+      type: object
+    config.IdleWarmWindow:
+      properties:
+        end:
+          type: string
+        start:
+          type: string
+        timezone:
+          type: string
       type: object
     config.IntentDeclarationConfig:
       description: Intent declaration settings (Spec 018)
@@ -1512,6 +1543,16 @@ components:
             forward-compat, but the periodic index sweep is governed by the global
             cadence in this iteration (see spec 074 plan §C).
           type: string
+        idle_sleep_max:
+          type: string
+        idle_sleep_min:
+          type: string
+        idle_sleep_mode:
+          description: |-
+            Adaptive idle-sleep extras (opt-in; Spec 144 follow-ups). Same shape as
+            the global settings: a per-server mode/min/max/window list wins over the
+            global one. An explicit IdleSleepTimeout forces fixed mode.
+          type: string
         idle_sleep_timeout:
           description: |-
             IdleSleepTimeout overrides the global idle-sleep timeout for this server
@@ -1520,6 +1561,11 @@ components:
             global/resolved value; a pointer to 0 explicitly disables sleep for this
             server.
           type: string
+        idle_sleep_warm_windows:
+          items:
+            $ref: '#/components/schemas/config.IdleWarmWindow'
+          type: array
+          uniqueItems: false
         init_timeout:
           description: |-
             InitTimeout overrides the global init_timeout for this server's MCP
@@ -4093,6 +4139,8 @@ components:
           $ref: '#/components/schemas/contracts.SecurityScanSummary'
         should_retry:
           type: boolean
+        sleep:
+          $ref: '#/components/schemas/contracts.SleepView'
         sleeping:
           description: |-
             Sleeping reports an enabled server stopped by the idle-sleep timer
@@ -4445,6 +4493,18 @@ components:
           uniqueItems: false
         success:
           type: boolean
+      type: object
+    contracts.SleepView:
+      description: |-
+        Sleep is the structured idle-sleep view (Spec 144 FR-026). Always
+        present: with sleep off it reads {"enabled":false,"sleeping":false}.
+      properties:
+        enabled:
+          type: boolean
+        sleeping:
+          type: boolean
+        timeout:
+          type: string
       type: object
     contracts.SuccessResponse:
       allOf:

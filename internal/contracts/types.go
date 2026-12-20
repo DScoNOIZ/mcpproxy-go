@@ -83,6 +83,9 @@ type Server struct {
 	// Omitted for awake servers, so existing payloads keep
 	// their shape; retained tools remain visible on REST/MCP surfaces.
 	Sleeping bool `json:"sleeping,omitempty"`
+	// Sleep is the structured idle-sleep view (Spec 144 FR-026). Always
+	// present: with sleep off it reads {"enabled":false,"sleeping":false}.
+	Sleep SleepView `json:"sleep"`
 	// IdleSleepTimeout mirrors config.ServerConfig.IdleSleepTimeout (Spec 144
 	// FR-036): the RAW per-server override exactly as configured. Omitted when
 	// unset, so "absent stays absent" on the read surface. PATCH/POST accept it
@@ -255,6 +258,20 @@ type QuarantineStats struct {
 	PendingCount int `json:"pending_count"` // Number of newly discovered tools awaiting approval
 	ChangedCount int `json:"changed_count"` // Number of tools whose description/schema changed since approval
 	BlockedCount int `json:"blocked_count"` // Number of disabled (blocked) tools
+}
+
+// SleepView is the structured idle-sleep view of a server (Spec 144 FR-026).
+// It is always present on the REST server object: with sleep off it reads
+// {"enabled":false,"sleeping":false}. Enabled is the effective setting
+// (timeout or adaptive bounds), Sleeping the lifecycle state - independent, so
+// a server still asleep after its timeout became 0s reads enabled:false,
+// sleeping:true until its next start. Timeout is the effective fixed timeout
+// when one applies; adaptive mode derives it from the gap history, so it may
+// be absent there.
+type SleepView struct {
+	Enabled  bool             `json:"enabled"`
+	Timeout  *config.Duration `json:"timeout,omitempty" swaggertype:"string"`
+	Sleeping bool             `json:"sleeping"`
 }
 
 // OAuthConfig represents OAuth configuration for a server

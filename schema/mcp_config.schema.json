@@ -348,6 +348,54 @@
             ],
             "description": "IdleSleepTimeout overrides the global idle-sleep timeout for this server (issue #2098). Same JSON key as the global setting, snake_case mapstructure name as for the other per-server fields. nil = inherit the global/resolved value; a pointer to 0 explicitly disables sleep for this server. A duration such as \"30s\", \"5m\" or \"1h30m\"."
           },
+          "idle_sleep_mode": {
+            "type": "string",
+            "description": "Adaptive idle-sleep extras (opt-in; Spec 144 follow-ups). Same shape as the global settings: a per-server mode/min/max/window list wins over the global one. An explicit IdleSleepTimeout forces fixed mode."
+          },
+          "idle_sleep_min": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "A duration such as \"30s\", \"5m\" or \"1h30m\"."
+          },
+          "idle_sleep_max": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "A duration such as \"30s\", \"5m\" or \"1h30m\"."
+          },
+          "idle_sleep_warm_windows": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "start": {
+                  "type": "string"
+                },
+                "end": {
+                  "type": "string"
+                },
+                "timezone": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "idle_sleep_gaps": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "integer"
+            },
+            "description": "IdleSleepGaps is the persisted adaptive-mode gap history (up to 8 durations in nanoseconds). Runtime state, not configuration: the live configuration never sets it, so config file saves never write it. It lives in the BBolt UpstreamRecord, is written out of band by the runtime's targeted SaveUpstreamIdleGaps and read back by the supervisor's injected gaps loader. The config\u003c-\u003erecord DTO mappings still copy it, so a full record round-trip never drops the history."
+          },
           "max_concurrent_requests": {
             "type": [
               "null",
@@ -785,6 +833,45 @@
         "string"
       ],
       "description": "Idle sleep (issue #2098). *Duration tri-state: nil = inherit, pointer to 0 = explicitly disabled, positive = that interval. Validated to {0} ∪ [1m, 24h]. The per-server override uses the same JSON key name and resolves via ResolveIdleSleepTimeout. An unset key resolves to the built-in default (0 in v1: no sleep); an explicit 0 always wins. IdleSleepTimeout stops an idle upstream after the resolved interval. A duration such as \"30s\", \"5m\" or \"1h30m\"."
+    },
+    "idle_sleep_mode": {
+      "type": "string",
+      "description": "Adaptive idle-sleep extras (opt-in; Spec 144 follow-ups). IdleSleepMode is \"fixed\" (default) or \"adaptive\"; adaptive derives the timeout from the bounded inter-call gap history clamped to [IdleSleepMin, IdleSleepMax]. An explicit per-server IdleSleepTimeout forces fixed."
+    },
+    "idle_sleep_min": {
+      "type": [
+        "null",
+        "string"
+      ],
+      "description": "IdleSleepMin and IdleSleepMax bound the adaptive timeout; unset means 15m and 2h respectively. A duration such as \"30s\", \"5m\" or \"1h30m\"."
+    },
+    "idle_sleep_max": {
+      "type": [
+        "null",
+        "string"
+      ],
+      "description": "A duration such as \"30s\", \"5m\" or \"1h30m\"."
+    },
+    "idle_sleep_warm_windows": {
+      "type": [
+        "null",
+        "array"
+      ],
+      "items": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "string"
+          },
+          "end": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string"
+          }
+        }
+      },
+      "description": "IdleSleepWarmWindows lists clock windows during which adaptive mode uses the maximum timeout. At most 8 entries."
     },
     "init_timeout": {
       "type": [
