@@ -398,6 +398,15 @@ func TestSaveServerSyncFieldCoverage(t *testing.T) {
 		// SaveConfiguration rebuild cannot drop it. JSON tags in both
 		// config.ServerConfig and UpstreamRecord: idle_sleep_timeout.
 		"IdleSleepTimeout": true,
+		// Adaptive extras round-trip the same way (idle_sleep_mode,
+		// idle_sleep_min, idle_sleep_max, idle_sleep_warm_windows) and the gap
+		// history is persisted runtime state (idle_sleep_gaps), written out of
+		// band by SaveUpstreamIdleGaps but carried by every record conversion.
+		"IdleSleepMode":        true,
+		"IdleSleepMin":         true,
+		"IdleSleepMax":         true,
+		"IdleSleepWarmWindows": true,
+		"IdleSleepGaps":        true,
 	}
 
 	// Get all fields from ServerConfig

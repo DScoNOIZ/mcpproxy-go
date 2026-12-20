@@ -3118,6 +3118,8 @@ func (r *Runtime) supervisorEventForwarder() {
 			case supervisor.EventServerDisconnected:
 				r.logger.Info("Server disconnected - emitting servers.changed event",
 					zap.String("server", event.ServerName))
+				// Persist adaptive idle-sleep gaps so they survive restarts.
+				r.persistIdleSleepGaps(event.ServerName)
 				r.emitServersChanged("server_disconnected", map[string]any{
 					"server": event.ServerName,
 				})
@@ -3147,6 +3149,8 @@ func (r *Runtime) supervisorEventForwarder() {
 				r.logger.Info("Server woken - emitting servers.changed event",
 					zap.String("server", event.ServerName),
 					zap.String("reason", reason))
+				// Persist adaptive idle-sleep gaps so they survive restarts.
+				r.persistIdleSleepGaps(event.ServerName)
 				r.emitServersChanged("server_woken", map[string]any{
 					"server": event.ServerName,
 					"reason": reason,
@@ -3193,6 +3197,41 @@ func (r *Runtime) recordSleepCycleEvent(kind UpstreamEventKind, event supervisor
 		At:     event.Timestamp,
 		Meta:   meta,
 	})
+}
+
+// persistIdleSleepGaps saves the adaptive idle-sleep gap history for a server
+// from the supervisor's in-memory state to storage, so it survives restarts and
+// reconnects. Called on disconnect and wake edges. Errors are logged but not
+// fatal - absent or corrupt gaps on next load are treated as empty.
+//
+// The write goes through the targeted SaveUpstreamIdleGaps API, never through
+// SaveUpstreamServer: a full record rewrite of a config-built ServerConfig
+// would zero the row's commit stamps (Generation/Incarnation/OAuthEpoch) and
+// is unnecessary overhead for a runtime-state update.
+func (r *Runtime) persistIdleSleepGaps(serverName string) {
+	if r.supervisor == nil || r.storageManager == nil {
+		return
+	}
+	snapshot := r.supervisor.CurrentSnapshot()
+	if snapshot == nil {
+		return
+	}
+	state, ok := snapshot.Servers[serverName]
+	if !ok || state == nil || state.Idle == nil {
+		return
+	}
+	gaps := state.Idle.Gaps
+	if len(gaps) == 0 {
+		return
+	}
+	// Copy gaps to avoid aliasing the supervisor's snapshot slice.
+	gapsCopy := make([]time.Duration, len(gaps))
+	copy(gapsCopy, gaps)
+	if err := r.storageManager.SaveUpstreamIdleGaps(serverName, gapsCopy); err != nil {
+		r.logger.Debug("Failed to persist idle-sleep gaps",
+			zap.String("server", serverName),
+			zap.Error(err))
+	}
 }
 
 // configsEquivalent reports whether two configs marshal to the same JSON —

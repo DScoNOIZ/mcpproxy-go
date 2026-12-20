@@ -644,6 +644,7 @@ func CopyServerConfig(src *ServerConfig) *ServerConfig {
 		Updated:                  src.Updated,
 		LauncherWaitTimeout:      src.LauncherWaitTimeout,
 		ReconnectOnUse:           src.ReconnectOnUse,
+		IdleSleepMode:            src.IdleSleepMode,
 		SourceRegistryID:         src.SourceRegistryID,
 		SourceRegistryProvenance: src.SourceRegistryProvenance,
 		ToonOutput:               src.ToonOutput,
@@ -706,6 +707,23 @@ func CopyServerConfig(src *ServerConfig) *ServerConfig {
 	if src.IdleSleepTimeout != nil {
 		v := *src.IdleSleepTimeout
 		dst.IdleSleepTimeout = &v
+	}
+	// Adaptive extras: pointers by value; warm windows contain only strings,
+	// so a value copy of each element is a full deep copy. The gap history is
+	// runtime state but must survive a snapshot copy.
+	if src.IdleSleepMin != nil {
+		v := *src.IdleSleepMin
+		dst.IdleSleepMin = &v
+	}
+	if src.IdleSleepMax != nil {
+		v := *src.IdleSleepMax
+		dst.IdleSleepMax = &v
+	}
+	if src.IdleSleepWarmWindows != nil {
+		dst.IdleSleepWarmWindows = append([]IdleWarmWindow(nil), src.IdleSleepWarmWindows...)
+	}
+	if src.IdleSleepGaps != nil {
+		dst.IdleSleepGaps = append([]time.Duration(nil), src.IdleSleepGaps...)
 	}
 
 	// Per-server concurrency overrides (spec 093): tri-state pointers copied by

@@ -332,8 +332,18 @@ type UpstreamRecord struct {
 	InitTimeout *config.Duration `json:"init_timeout,omitempty"`
 	// Idle-sleep override (issue #2098). SaveConfiguration rebuilds
 	// the JSON server list from these records, so a field absent here would be
-	// wiped on the next save. JSON tag matches config.ServerConfig exactly.
-	IdleSleepTimeout *config.Duration `json:"idle_sleep_timeout,omitempty"`
+	// wiped on the next save. JSON tags match config.ServerConfig exactly.
+	IdleSleepTimeout     *config.Duration        `json:"idle_sleep_timeout,omitempty"`
+	IdleSleepMode        string                  `json:"idle_sleep_mode,omitempty"`
+	IdleSleepMin         *config.Duration        `json:"idle_sleep_min,omitempty"`
+	IdleSleepMax         *config.Duration        `json:"idle_sleep_max,omitempty"`
+	IdleSleepWarmWindows []config.IdleWarmWindow `json:"idle_sleep_warm_windows,omitempty"`
+	// IdleSleepGaps stores the adaptive idle-sleep gap history (up to 8
+	// durations) so it survives restarts and reconnects. JSON array of
+	// nanosecond durations. Runtime state: written out of band by the
+	// targeted SaveUpstreamIdleGaps. An absent or corrupt value on load means
+	// no history (fresh start).
+	IdleSleepGaps []time.Duration `json:"idle_sleep_gaps,omitempty"`
 	// Spec 084: per-server toon_output override ("" = inherit global),
 	// persisted so the override survives a restart and a SaveConfiguration
 	// rebuild of the JSON server list.

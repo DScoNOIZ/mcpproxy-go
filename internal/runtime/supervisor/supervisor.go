@@ -193,6 +193,11 @@ type Supervisor struct {
 	// expiry is reached, and the most it outlives the login that held it.
 	exemptionHoldGrace time.Duration
 
+	// idleGapsLoader reads a server's persisted adaptive idle-sleep gap
+	// history (storage-owned runtime state). Nil: no history is ever loaded.
+	// Set once before Start (SetIdleGapsLoader).
+	idleGapsLoader func(serverName string) []time.Duration
+
 	// Circuit breaker for inspection failures (Phase 2: Issue #105 stability)
 	inspectionFailures   map[string]*inspectionFailureInfo
 	inspectionFailuresMu sync.RWMutex
@@ -660,9 +665,9 @@ func (s *Supervisor) computeReconcilePlan(configSnapshot *configsvc.Snapshot, ac
 }
 
 // idleSleepInput builds the pure policy input from the desired config and the
-// actual/snapshot state. An unset idle_sleep_timeout resolves to the built-in
-// default (0 in v1: no sleep), so only an explicit positive value arms
-// Evaluate.
+// actual/snapshot state. The v1 timeout default stays 0 (no sleep); the
+// adaptive extras are read only when a user opted into them, so an unset
+// config is byte-for-byte the v1 behaviour.
 func (s *Supervisor) idleSleepInput(global *config.Config, desired *config.ServerConfig, actual, current *ServerState, loggedOut bool, now time.Time) idlesleep.Input {
 	if global == nil {
 		global = &config.Config{}
@@ -678,22 +683,25 @@ func (s *Supervisor) idleSleepInput(global *config.Config, desired *config.Serve
 		UserLoggedOut:  loggedOut,
 		ReconnectOnUse: desired.ReconnectOnUse,
 		IdleTimeout:    global.ResolveIdleSleepTimeout(desired),
+		Mode:           global.ResolveIdleSleepMode(desired),
 	}
+	in.Min, in.Max = global.ResolveIdleSleepBounds(desired)
 	// Spec 144 FR-005: an ineligible server ignores the setting entirely. Zero
 	// the timeout so Evaluate's guards answer "none" without adding an
 	// eligibility field to the pure policy.
 	if !idleSleepEligible(global, desired) {
 		in.IdleTimeout = 0
+		in.Min, in.Max = 0, 0
 	}
-	if in.IdleTimeout <= 0 {
+	if in.IdleTimeout <= 0 && !adaptiveBoundsArmed(global, desired) {
 		return in
 	}
 
-	lastActivity := time.Time{}
+	lastActivity, connectedAt := time.Time{}, time.Time{}
 	if actual != nil {
 		in.Connected = actual.Connected
 		in.InFlight = actual.InFlight
-		lastActivity = actual.LastActivity
+		lastActivity, connectedAt = actual.LastActivity, actual.ConnectedAt
 	}
 	if current != nil {
 		// Only a completed discovery pass for THIS connection certifies
@@ -706,17 +714,70 @@ func (s *Supervisor) idleSleepInput(global *config.Config, desired *config.Serve
 		if lastActivity.IsZero() {
 			lastActivity = current.LastActivity
 		}
+		if connectedAt.IsZero() {
+			connectedAt = current.ConnectedAt
+		}
+		if current.Idle != nil {
+			in.Counters = *current.Idle
+		}
 	}
-	in.LastActivity = lastActivity
+	in.LastActivity, in.ConnectedAt = lastActivity, connectedAt
+	in.Counters.AgeStart = connectedAt
+	in.LastWake = in.Counters.LastWake
+	if in.LastWake.IsZero() {
+		in.LastWake = lastActivity
+	}
+
+	in.WarmWindows = resolveWarmWindows(global, desired)
 	return in
 }
 
-// idleSleepEnabled reports whether the idle-sleep timer is armed for srv.
+// resolveWarmWindows returns the effective warm-window list for desired: a
+// per-server override wins over the global list. The conversion is shared by
+// the policy input and the sleep log so both evaluate the same windows.
+func resolveWarmWindows(global *config.Config, desired *config.ServerConfig) []idlesleep.WarmWindow {
+	if global == nil || desired == nil {
+		return nil
+	}
+	source := global.IdleSleepWarmWindows
+	if len(desired.IdleSleepWarmWindows) > 0 {
+		source = desired.IdleSleepWarmWindows
+	}
+	out := make([]idlesleep.WarmWindow, 0, len(source))
+	for _, w := range source {
+		out = append(out, idlesleep.WarmWindow{Start: w.Start, End: w.End, Timezone: w.Timezone})
+	}
+	return out
+}
+
+// adaptiveBoundsArmed reports whether srv is in adaptive mode with usable
+// bounds, which arms evaluation even when no explicit timer is configured.
+// ResolveIdleSleepMode deliberately forces fixed when the server carries an
+// explicit IdleSleepTimeout, so this never overrides that user choice.
+func adaptiveBoundsArmed(global *config.Config, srv *config.ServerConfig) bool {
+	if global == nil {
+		return false
+	}
+	if global.ResolveIdleSleepMode(srv) != idlesleep.ModeAdaptive {
+		return false
+	}
+	min, max := global.ResolveIdleSleepBounds(srv)
+	return min > 0 || max > 0
+}
+
+// idleSleepEnabled reports whether the idle-sleep timer, or adaptive bounds,
+// are armed for srv.
 func idleSleepEnabled(global *config.Config, srv *config.ServerConfig) bool {
 	if global == nil {
 		return false
 	}
-	return global.ResolveIdleSleepTimeout(srv) > 0
+	return global.IdleSleepArmed(srv)
+}
+
+// adaptiveIdleSleepEnabled gates adaptive counter allocation: fixed mode and
+// explicitly disabled configs keep no counters.
+func adaptiveIdleSleepEnabled(global *config.Config, srv *config.ServerConfig) bool {
+	return idleSleepEnabled(global, srv) && global.ResolveIdleSleepMode(srv) == idlesleep.ModeAdaptive
 }
 
 // idleSleepEligible implements Spec 144 FR-005: only a stdio server that
@@ -754,6 +815,18 @@ func sleepTimings(global *config.Config, desired *config.ServerConfig, actual, c
 		return 0, 0
 	}
 	timeout = global.ResolveIdleSleepTimeout(desired)
+	if reason == idlesleep.ReasonAdaptive {
+		// Adaptive mode derives its threshold from the gap history and bounds;
+		// the resolved fixed timeout is 0 here. Report the exact value the
+		// policy applied, from the same retained counters the decision used.
+		min, max := global.ResolveIdleSleepBounds(desired)
+		var gaps []time.Duration
+		if current != nil && current.Idle != nil {
+			gaps = current.Idle.Gaps
+		}
+		timeout = idlesleep.EffectiveTimeout(gaps, min, max,
+			global.ResolveIdleSleepTimeout(desired), now, resolveWarmWindows(global, desired))
+	}
 	last := time.Time{}
 	if actual != nil {
 		last = actual.LastActivity
@@ -1090,7 +1163,16 @@ func (s *Supervisor) updateSnapshot(configSnapshot *configsvc.Snapshot, actualSt
 			if state.InFlight == 0 {
 				state.InFlight = existing.InFlight
 			}
+			if existing.Idle != nil {
+				idleCopy := *existing.Idle
+				idleCopy.Gaps = append([]time.Duration(nil), existing.Idle.Gaps...)
+				state.Idle = &idleCopy
+			}
 			activityEdge := !previousActivity.IsZero() && !state.LastActivity.IsZero() && state.LastActivity.After(previousActivity)
+			// A wake edge is a completed reconnect or a failed wake attempt
+			// (the marker is cleared either way). It restarts the adaptive
+			// hysteresis and the cooldown without recording a gap.
+			wakeEdge := (state.Connected && state.Sleeping) || (state.Sleeping && activityEdge)
 			// A wake attempt can fail: the manager still reports disconnected,
 			// but the call that tried to wake has already advanced
 			// LastActivity. Leaving the marker in place would make every
@@ -1122,6 +1204,39 @@ func (s *Supervisor) updateSnapshot(configSnapshot *configsvc.Snapshot, actualSt
 				s.logger.Info("Server woken from idle sleep",
 					zap.String("server", srv.Name),
 					zap.String("reason", wakeReasonOnUse))
+			}
+			if state.Idle == nil && adaptiveIdleSleepEnabled(configSnapshot.Config, srv) {
+				// First allocation of this server's adaptive counters: seed it
+				// with the persisted gap history from storage so the adaptive
+				// timeout survives restarts. Nil loader, absent row or corrupt
+				// record all mean no history (fresh start).
+				state.Idle = &idlesleep.Counters{Gaps: s.loadIdleGaps(srv.Name)}
+			}
+			if wakeEdge && state.Idle != nil {
+				// A wake is a new connection: restart the adaptive hysteresis
+				// and the cooldown without recording a gap. Copy the gap slice
+				// so no reader shares mutable history with the old snapshot.
+				counterCopy := *state.Idle
+				counterCopy.Gaps = append([]time.Duration(nil), state.Idle.Gaps...)
+				counterCopy.LastWake = now
+				counterCopy.ConsecutiveIdle = 0
+				state.Idle = &counterCopy
+			}
+			if state.Idle != nil && state.Connected && !wakeEdge {
+				if activityEdge {
+					// ObserveActivity may compact Gaps in place; never alias
+					// the previous snapshot's slice.
+					counterCopy := *state.Idle
+					counterCopy.Gaps = append([]time.Duration(nil), state.Idle.Gaps...)
+					// Use the real activity stamp, not the 30 s reconcile tick:
+					// the tick can bias adaptive gaps by up to one interval.
+					counterCopy.ObserveActivity(state.LastActivity)
+					state.Idle = &counterCopy
+				} else {
+					counterCopy := *state.Idle
+					counterCopy.ConsecutiveIdle++
+					state.Idle = &counterCopy
+				}
 			}
 			state.ConnectionGeneration = existing.ConnectionGeneration
 			// Reconcile is authoritative for Connected, so it is authoritative
@@ -1969,6 +2084,13 @@ func (s *Supervisor) updateSnapshotFromEvent(event Event) {
 			// ActionNone for an already-connected server.
 			if connected && sleeping {
 				state.Sleeping = false
+				if state.Idle != nil {
+					counterCopy := *state.Idle
+					counterCopy.Gaps = append([]time.Duration(nil), state.Idle.Gaps...)
+					counterCopy.LastWake = event.Timestamp
+					counterCopy.ConsecutiveIdle = 0
+					state.Idle = &counterCopy
+				}
 				s.emitEvent(Event{
 					Type:       EventServerWoken,
 					ServerName: event.ServerName,
@@ -2351,6 +2473,33 @@ func (s *Supervisor) SetInspectionExemptionHold(hold func(serverName string) boo
 	s.inspectionExemptionsMu.Lock()
 	defer s.inspectionExemptionsMu.Unlock()
 	s.exemptionHold = hold
+}
+
+// SetIdleGapsLoader installs the reader for the persisted adaptive idle-sleep
+// gap history (storage-owned runtime state). The runtime passes the storage
+// read; the supervisor calls it at most once per server, when its adaptive
+// counters are first allocated. A nil loader, an absent row or a corrupt
+// record all resolve to nil gaps: the server starts with no history. Call it
+// before Start.
+func (s *Supervisor) SetIdleGapsLoader(loader func(serverName string) []time.Duration) {
+	s.idleGapsLoader = loader
+}
+
+// loadIdleGaps resolves a server's persisted gap history; nil when no loader
+// is installed. The loader owns its copy semantics (storage returns a fresh
+// slice), so the result may be handed to Counters directly.
+func (s *Supervisor) loadIdleGaps(serverName string) []time.Duration {
+	if s.idleGapsLoader == nil {
+		return nil
+	}
+	gaps := s.idleGapsLoader(serverName)
+	// Counters.Gaps is bounded to 8 by idlesleep.appendBoundedGap; clamp a
+	// loaded history the same way so a hand-edited or legacy oversized record
+	// can never break the invariant (keep the most recent 8).
+	if len(gaps) > 8 {
+		gaps = gaps[len(gaps)-8:]
+	}
+	return gaps
 }
 
 // heldPastExpiryLocked is the one place an expired exemption is either

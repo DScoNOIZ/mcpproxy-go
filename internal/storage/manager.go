@@ -153,6 +153,11 @@ func upstreamRecordFromConfig(serverConfig *config.ServerConfig) *UpstreamRecord
 		ToolDiscoveryInterval:    serverConfig.ToolDiscoveryInterval,
 		InitTimeout:              serverConfig.InitTimeout,
 		IdleSleepTimeout:         serverConfig.IdleSleepTimeout,
+		IdleSleepMode:            serverConfig.IdleSleepMode,
+		IdleSleepMin:             serverConfig.IdleSleepMin,
+		IdleSleepMax:             serverConfig.IdleSleepMax,
+		IdleSleepWarmWindows:     serverConfig.IdleSleepWarmWindows,
+		IdleSleepGaps:            serverConfig.IdleSleepGaps,
 		ToonOutput:               serverConfig.ToonOutput,
 		MaxConcurrentRequests:    serverConfig.MaxConcurrentRequests,
 		QueueSize:                serverConfig.QueueSize,
@@ -199,6 +204,11 @@ func serverConfigFromRecord(record *UpstreamRecord) *config.ServerConfig {
 		ToolDiscoveryInterval:    record.ToolDiscoveryInterval,
 		InitTimeout:              record.InitTimeout,
 		IdleSleepTimeout:         record.IdleSleepTimeout,
+		IdleSleepMode:            record.IdleSleepMode,
+		IdleSleepMin:             record.IdleSleepMin,
+		IdleSleepMax:             record.IdleSleepMax,
+		IdleSleepWarmWindows:     record.IdleSleepWarmWindows,
+		IdleSleepGaps:            record.IdleSleepGaps,
 		ToonOutput:               record.ToonOutput,
 		MaxConcurrentRequests:    record.MaxConcurrentRequests,
 		QueueSize:                record.QueueSize,
@@ -256,6 +266,28 @@ func (m *Manager) GetUpstreamServer(name string) (*config.ServerConfig, error) {
 	}
 
 	return serverConfigFromRecord(record), nil
+}
+
+// GetUpstreamIdleGaps returns the persisted adaptive idle-sleep gap history
+// for a server, or nil when the row is absent or its record is corrupt. The
+// returned slice is a copy; never shares storage with the caller.
+func (m *Manager) GetUpstreamIdleGaps(name string) []time.Duration {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+
+	return m.db.GetUpstreamIdleGaps(name)
+}
+
+// SaveUpstreamIdleGaps persists the adaptive idle-sleep gap history for a
+// server without rewriting any other field of its row - in particular the
+// commit stamps and quarantine state survive byte for byte. An absent row is a
+// no-op; a corrupt row is an error the caller logs and forgets (the next load
+// treats the history as empty).
+func (m *Manager) SaveUpstreamIdleGaps(name string, gaps []time.Duration) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	return m.db.SaveUpstreamIdleGaps(name, gaps)
 }
 
 // ListUpstreamServers returns all upstream servers

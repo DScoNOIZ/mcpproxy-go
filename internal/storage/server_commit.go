@@ -371,6 +371,11 @@ func ServerRowMatches(cfg, stored *config.ServerConfig) bool {
 	for _, r := range []*UpstreamRecord{a, b} {
 		r.Created = time.Time{}
 		r.Updated = time.Time{}
+		// IdleSleepGaps is runtime state the supervisor owns in storage, not
+		// configuration: a live config never carries it, so a gap-only
+		// difference must never make the projection rewrite the row (that
+		// would wipe the history with the live config's nil gaps).
+		r.IdleSleepGaps = nil
 	}
 	ja, errA := json.Marshal(a)
 	jb, errB := json.Marshal(b)

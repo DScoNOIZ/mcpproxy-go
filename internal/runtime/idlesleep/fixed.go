@@ -2,7 +2,9 @@ package idlesleep
 
 import "time"
 
-// evaluateFixed applies the resolved fixed idle timeout.
+// evaluateFixed applies the resolved fixed idle timeout. An explicit
+// per-server timeout is delivered by the caller as Mode="fixed", so it never
+// reaches the adaptive path.
 func evaluateFixed(in Input) Decision {
 	if idleBeyond(in.Now, in.LastActivity, in.IdleTimeout) {
 		return Decision{Act: ActSleep, Reason: ReasonIdle}

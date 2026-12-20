@@ -106,6 +106,16 @@ const (
 	minIdleSleepInterval = time.Minute
 	maxIdleSleepInterval = 24 * time.Hour
 
+	// Adaptive idle-sleep extras (Spec 144 follow-ups; opt-in). The mode is
+	// fixed unless a user asks for adaptive; the bounds are only the adaptive
+	// clamp. None of them arms sleep on its own in fixed mode, so the v1
+	// default (off) is unchanged.
+	idleSleepModeFixed    = "fixed"
+	idleSleepModeAdaptive = "adaptive"
+	defaultIdleSleepMin   = 15 * time.Minute
+	defaultIdleSleepMax   = 2 * time.Hour
+	maxIdleWarmWindows    = 8
+
 	// Built-in defaults for the HTTP server's request deadlines (GH #965).
 	// Like the intervals above they live here (not in DefaultConfig) so an
 	// unset key resolves to the built-in behaviour and existing configs are
@@ -253,6 +263,56 @@ func (c *Config) ResolveIdleSleepTimeout(sc *ServerConfig) time.Duration {
 	return resolveInterval(server, c.IdleSleepTimeout, defaultIdleSleepTimeout)
 }
 
+// ResolveIdleSleepMode resolves "fixed" or "adaptive" for sc. A per-server
+// explicit IdleSleepTimeout forces fixed: the user asked for that exact
+// timeout, so adaptive bounds must not override it. An unset mode is fixed,
+// so the v1 default-off behaviour is unchanged.
+func (c *Config) ResolveIdleSleepMode(sc *ServerConfig) string {
+	if sc != nil && sc.IdleSleepTimeout != nil {
+		return idleSleepModeFixed
+	}
+	if sc != nil && sc.IdleSleepMode != "" {
+		return sc.IdleSleepMode
+	}
+	if c.IdleSleepMode != "" {
+		return c.IdleSleepMode
+	}
+	return idleSleepModeFixed
+}
+
+// IdleSleepArmed reports whether the effective idle-sleep setting is on for
+// sc: a positive fixed timeout, or adaptive mode with usable bounds. Shared by
+// the supervisor and the REST projection so both agree on "enabled".
+func (c *Config) IdleSleepArmed(sc *ServerConfig) bool {
+	if c.ResolveIdleSleepTimeout(sc) > 0 {
+		return true
+	}
+	min, max := c.ResolveIdleSleepBounds(sc)
+	return c.ResolveIdleSleepMode(sc) == idleSleepModeAdaptive && (min > 0 || max > 0)
+}
+
+// ResolveIdleSleepBounds resolves the adaptive-mode clamp [min,max]: a
+// per-server non-nil pointer wins, else the global value, else 15m/2h. They
+// are advisory in fixed mode, where the policy never reads them.
+func (c *Config) ResolveIdleSleepBounds(sc *ServerConfig) (min, max time.Duration) {
+	min, max = defaultIdleSleepMin, defaultIdleSleepMax
+	if c.IdleSleepMin != nil {
+		min = c.IdleSleepMin.Duration()
+	}
+	if c.IdleSleepMax != nil {
+		max = c.IdleSleepMax.Duration()
+	}
+	if sc != nil {
+		if sc.IdleSleepMin != nil {
+			min = sc.IdleSleepMin.Duration()
+		}
+		if sc.IdleSleepMax != nil {
+			max = sc.IdleSleepMax.Duration()
+		}
+	}
+	return min, max
+}
+
 // isValidToonOutput reports whether s is an acceptable toon_output value
 // (spec 084, FR-001). Empty is valid: it means "off" at the top level and
 // "inherit global" per-server. The enum is duplicated from toonenc.Mode by
@@ -283,6 +343,15 @@ func (c *Config) ResolveToonOutput(sc *ServerConfig) string {
 }
 
 // Config represents the main configuration structure
+// IdleWarmWindow is one adaptive-mode warm window. Start and End are 24-hour
+// "HH:MM" wall-clock times in Timezone; End must be later than Start
+// (overnight windows are not supported).
+type IdleWarmWindow struct {
+	Start    string `json:"start" mapstructure:"start"`
+	End      string `json:"end" mapstructure:"end"`
+	Timezone string `json:"timezone" mapstructure:"timezone"`
+}
+
 type Config struct {
 	Listen       string `json:"listen" mapstructure:"listen"`                         // Address the HTTP API, Web UI and /mcp listen on. ":8080" listens on every interface; 127.0.0.1 keeps it local
 	TrayEndpoint string `json:"tray_endpoint,omitempty" mapstructure:"tray-endpoint"` // Tray endpoint override (unix:// or npipe://)
@@ -403,6 +472,18 @@ type Config struct {
 	// built-in default (0 in v1: no sleep); an explicit 0 always wins.
 	// IdleSleepTimeout stops an idle upstream after the resolved interval.
 	IdleSleepTimeout *Duration `json:"idle_sleep_timeout,omitempty" mapstructure:"idle-sleep-timeout" swaggertype:"string"`
+	// Adaptive idle-sleep extras (opt-in; Spec 144 follow-ups). IdleSleepMode
+	// is "fixed" (default) or "adaptive"; adaptive derives the timeout from
+	// the bounded inter-call gap history clamped to [IdleSleepMin,
+	// IdleSleepMax]. An explicit per-server IdleSleepTimeout forces fixed.
+	IdleSleepMode string `json:"idle_sleep_mode,omitempty" mapstructure:"idle-sleep-mode"`
+	// IdleSleepMin and IdleSleepMax bound the adaptive timeout; unset means
+	// 15m and 2h respectively.
+	IdleSleepMin *Duration `json:"idle_sleep_min,omitempty" mapstructure:"idle-sleep-min" swaggertype:"string"`
+	IdleSleepMax *Duration `json:"idle_sleep_max,omitempty" mapstructure:"idle-sleep-max" swaggertype:"string"`
+	// IdleSleepWarmWindows lists clock windows during which adaptive mode uses
+	// the maximum timeout. At most 8 entries.
+	IdleSleepWarmWindows []IdleWarmWindow `json:"idle_sleep_warm_windows,omitempty" mapstructure:"idle-sleep-warm-windows"`
 
 	// InitTimeout is the global default deadline for an upstream's MCP
 	// `initialize` handshake (MCP-3322 / GH #760). *Duration tri-state: nil =
@@ -972,6 +1053,21 @@ type ServerConfig struct {
 	// global/resolved value; a pointer to 0 explicitly disables sleep for this
 	// server.
 	IdleSleepTimeout *Duration `json:"idle_sleep_timeout,omitempty" mapstructure:"idle_sleep_timeout" swaggertype:"string"`
+	// Adaptive idle-sleep extras (opt-in; Spec 144 follow-ups). Same shape as
+	// the global settings: a per-server mode/min/max/window list wins over the
+	// global one. An explicit IdleSleepTimeout forces fixed mode.
+	IdleSleepMode        string           `json:"idle_sleep_mode,omitempty" mapstructure:"idle_sleep_mode"`
+	IdleSleepMin         *Duration        `json:"idle_sleep_min,omitempty" mapstructure:"idle_sleep_min" swaggertype:"string"`
+	IdleSleepMax         *Duration        `json:"idle_sleep_max,omitempty" mapstructure:"idle_sleep_max" swaggertype:"string"`
+	IdleSleepWarmWindows []IdleWarmWindow `json:"idle_sleep_warm_windows,omitempty" mapstructure:"idle_sleep_warm_windows"`
+	// IdleSleepGaps is the persisted adaptive-mode gap history (up to 8
+	// durations in nanoseconds). Runtime state, not configuration: the live
+	// configuration never sets it, so config file saves never write it. It
+	// lives in the BBolt UpstreamRecord, is written out of band by the
+	// runtime's targeted SaveUpstreamIdleGaps and read back by the
+	// supervisor's injected gaps loader. The config<->record DTO mappings
+	// still copy it, so a full record round-trip never drops the history.
+	IdleSleepGaps []time.Duration `json:"idle_sleep_gaps,omitempty" mapstructure:"idle_sleep_gaps" swaggerignore:"true"`
 
 	// Per-server concurrency overrides — scope (c) of FR-020 (spec 093, #955).
 	// Tri-state per setting, exactly like HealthCheckInterval: absent = inherit
@@ -3077,6 +3173,8 @@ func (c *Config) validateDetailedCore() []ValidationError {
 	if e := validateIntervalBound("idle_sleep_timeout", c.IdleSleepTimeout, minIdleSleepInterval, maxIdleSleepInterval); e != nil {
 		errors = append(errors, *e)
 	}
+	errors = append(errors, validateAdaptiveIdleSleepFields("",
+		c.IdleSleepMode, c.IdleSleepMin, c.IdleSleepMax, c.IdleSleepWarmWindows)...)
 
 	// HTTP server request deadlines (GH #965). {0} ∪ [1s, 24h]; 0 means
 	// "no deadline", which validateIntervalBound already accepts.
@@ -3340,6 +3438,8 @@ func (c *Config) validateDetailedCore() []ValidationError {
 		if e := validateIntervalBound(fieldPrefix+".idle_sleep_timeout", server.IdleSleepTimeout, minIdleSleepInterval, maxIdleSleepInterval); e != nil {
 			errors = append(errors, *e)
 		}
+		errors = append(errors, validateAdaptiveIdleSleepFields(fieldPrefix+".",
+			server.IdleSleepMode, server.IdleSleepMin, server.IdleSleepMax, server.IdleSleepWarmWindows)...)
 	}
 
 	// Validate DataDir exists (if specified and not empty).
@@ -3421,6 +3521,90 @@ func validateIntervalBound(field string, d *Duration, minVal, maxVal time.Durati
 		}
 	}
 	return nil
+}
+
+// validateAdaptiveIdleSleepFields validates the opt-in adaptive extras: the
+// mode enum, the [1m, 24h] bounds (same contract as the timeout) and the warm
+// windows (at most 8, "HH:MM" clocks, end after start, IANA timezone).
+func validateAdaptiveIdleSleepFields(prefix, mode string, minVal, maxVal *Duration, windows []IdleWarmWindow) []ValidationError {
+	var errs []ValidationError
+	if e := validateIdleSleepMode(prefix+"idle_sleep_mode", mode); e != nil {
+		errs = append(errs, *e)
+	}
+	for _, key := range []struct {
+		name  string
+		value *Duration
+	}{
+		{"idle_sleep_min", minVal},
+		{"idle_sleep_max", maxVal},
+	} {
+		if e := validateIntervalBound(prefix+key.name, key.value, minIdleSleepInterval, maxIdleSleepInterval); e != nil {
+			errs = append(errs, *e)
+		}
+	}
+	return append(errs, validateIdleWarmWindows(prefix+"idle_sleep_warm_windows", windows)...)
+}
+
+func validateIdleSleepMode(field, mode string) *ValidationError {
+	switch mode {
+	case "", idleSleepModeFixed, idleSleepModeAdaptive:
+		return nil
+	}
+	return &ValidationError{
+		Field:   field,
+		Message: fmt.Sprintf("must be %q or %q (or empty to inherit)", idleSleepModeFixed, idleSleepModeAdaptive),
+	}
+}
+
+func validateIdleWarmWindows(field string, windows []IdleWarmWindow) []ValidationError {
+	var errs []ValidationError
+	if len(windows) > maxIdleWarmWindows {
+		errs = append(errs, ValidationError{
+			Field:   field,
+			Message: fmt.Sprintf("must contain at most %d windows, got %d", maxIdleWarmWindows, len(windows)),
+		})
+	}
+	for i, w := range windows {
+		entry := fmt.Sprintf("%s[%d]", field, i)
+		startOK := validIdleSleepClock(w.Start)
+		endOK := validIdleSleepClock(w.End)
+		if !startOK {
+			errs = append(errs, ValidationError{
+				Field: entry + ".start", Message: `must be "HH:MM" in 24-hour form`,
+			})
+		}
+		if !endOK {
+			errs = append(errs, ValidationError{
+				Field: entry + ".end", Message: `must be "HH:MM" in 24-hour form`,
+			})
+		}
+		if startOK && endOK && w.End <= w.Start {
+			errs = append(errs, ValidationError{
+				Field: entry + ".end", Message: "must be later than start (overnight windows are not supported)",
+			})
+		}
+		if _, err := time.LoadLocation(w.Timezone); err != nil {
+			errs = append(errs, ValidationError{
+				Field: entry + ".timezone", Message: "must be a valid IANA timezone",
+			})
+		}
+	}
+	return errs
+}
+
+// validIdleSleepClock accepts exactly "HH:MM" with hour 00-23 and minute 00-59.
+func validIdleSleepClock(s string) bool {
+	if len(s) != 5 || s[2] != ':' {
+		return false
+	}
+	for _, i := range []int{0, 1, 3, 4} {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	hour := int(s[0]-'0')*10 + int(s[1]-'0')
+	minute := int(s[3]-'0')*10 + int(s[4]-'0')
+	return hour <= 23 && minute <= 59
 }
 
 // isValidListenAddr checks if the listen address format is valid
