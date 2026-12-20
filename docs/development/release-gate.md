@@ -110,7 +110,8 @@ The `web-ui-sweep` job runs the Playwright sweep
 see [Web UI verification](web-ui-verification.md)) against the Web UI **served by
 the candidate binary** — embedded frontend, never a dev server — with a live
 `mcpfixture` stdio upstream so the servers/tools screens have real data. It
-runs the spec files below (the launchers' `playwright test` lines are the list, and
+runs the spec files below (the launchers' `playwright test` lines and
+`run-web-smoke.sh`'s `SPECS` list are the source, and
 `TestWebUISweepSpecListIsComplete` fails when they, `e2e/web-ui-sweep` and this
 page disagree):
 
@@ -221,6 +222,14 @@ page disagree):
   there while the delayed scan report mounts the flagged-tools panel above it;
   at 1440 and 390 px in both themes, opened by URL, and a wheel scroll right
   after the jump is not undone. Needs no fixture upstream (routes are fulfilled).
+- `ru-i18n.spec.ts` (Spec 147, FR-034 / R4): every route of the standing sweep in
+  a `ru-RU` browser: no i18n handler issue, no visible raw key, no control
+  overflowing its box, with 1440/390 px screenshots under
+  `specs/147-webui-i18n/verification/`.
+- `ru-clickthrough.spec.ts` (Spec 147, FR-035): the menus, drawers, dialogs,
+  tabs, filter popovers and wizards a route screenshot never opens, clicked
+  through in `ru-RU` with the same assertions plus `<html lang="ru">`, one
+  screenshot per state under `verification/clickthrough/`.
 - `skills-tab.spec.ts` (spec 125): the Skills tab of Server Detail, run by its
   own launcher [`scripts/run-skills-tab-sweep.sh`](https://github.com/smart-mcp-proxy/mcpproxy-go/blob/main/scripts/run-skills-tab-sweep.sh)
   as a second step of the same job (it needs `enable_skills` and a

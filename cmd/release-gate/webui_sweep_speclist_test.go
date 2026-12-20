@@ -20,6 +20,11 @@ import (
 
 var playwrightTestLine = regexp.MustCompile(`"\$PLAYWRIGHT_BIN"\s+test\s+(.+)`)
 
+// specsArray is run-web-smoke.sh's list. The launcher assembles it in SPECS=
+// (SWEEP_SPECS reruns a subset) and hands it to playwright as "${SPECS[@]}",
+// so its `playwright test` line no longer names any spec file.
+var specsArray = regexp.MustCompile(`(?s)SPECS=\(([^)]*)\)`)
+
 // sweepLaunchers are the scripts the web-ui-sweep job runs. run-web-smoke.sh
 // is the standing sweep; run-skills-tab-sweep.sh (spec 125) runs the spec that
 // needs a skills-capable upstream and enable_skills.
@@ -40,11 +45,24 @@ func sweepSpecsRun(t *testing.T) []string {
 		if err != nil {
 			t.Fatal(err)
 		}
-		m := playwrightTestLine.FindStringSubmatch(string(b))
-		if m == nil {
-			t.Fatalf(`scripts/%s has no "$PLAYWRIGHT_BIN" test <specs> line: it runs nothing`, launcher)
+		var fields []string
+		if launcher == "run-web-smoke.sh" {
+			// The standing sweep assembles its list in SPECS= and hands it to
+			// playwright as "${SPECS[@]}" (SWEEP_SPECS reruns a subset), so its
+			// `playwright test` line names no spec file: read the list itself.
+			m := specsArray.FindStringSubmatch(string(b))
+			if m == nil {
+				t.Fatalf("scripts/%s has no SPECS=(...) list: it runs nothing", launcher)
+			}
+			fields = strings.Fields(m[1])
+		} else {
+			m := playwrightTestLine.FindStringSubmatch(string(b))
+			if m == nil {
+				t.Fatalf(`scripts/%s has no "$PLAYWRIGHT_BIN" test <specs> line: it runs nothing`, launcher)
+			}
+			fields = strings.Fields(m[1])
 		}
-		for _, field := range strings.Fields(m[1]) {
+		for _, field := range fields {
 			if strings.HasSuffix(field, ".spec.ts") {
 				specs = append(specs, field)
 			}

@@ -15,7 +15,8 @@
 // Dialogs that would mutate the throwaway instance (delete, rename, create,
 // add secret) are filled or opened and then CANCELLED.
 //
-// Launcher: scripts/run-web-smoke.sh with SWEEP_SPECS=ru-clickthrough.spec.ts.
+// Launcher: scripts/run-web-smoke.sh (part of the default SPECS);
+// rerun it alone with SWEEP_SPECS=ru-clickthrough.spec.ts.
 import { test, expect, Page } from '@playwright/test'
 import * as fs from 'node:fs'
 import * as path from 'node:path'

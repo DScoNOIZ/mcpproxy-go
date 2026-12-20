@@ -10,7 +10,8 @@
 // and captures full-page screenshots at 1440 px and 390 px into
 // specs/147-webui-i18n/verification/.
 //
-// Launcher: scripts/run-web-smoke.sh with SWEEP_SPECS=ru-i18n.spec.ts.
+// Launcher: scripts/run-web-smoke.sh (part of the default SPECS);
+// rerun it alone with SWEEP_SPECS=ru-i18n.spec.ts.
 import { test, expect, Page } from '@playwright/test'
 import * as fs from 'node:fs'
 import * as path from 'node:path'

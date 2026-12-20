@@ -359,6 +359,7 @@ SPECS=(
   demo-ux-fixes.spec.ts usertest-web-fixes.spec.ts server-oauth-card.spec.ts
   server-oauth-state.spec.ts policy-editor-5a.spec.ts policy-activity-5b.spec.ts
   profile-all-servers.spec.ts tool-card-jump.spec.ts tool-finding-details.spec.ts
+  ru-i18n.spec.ts ru-clickthrough.spec.ts
 )
 if [[ -n "${SWEEP_SPECS:-}" ]]; then
   read -r -a SPECS <<<"$SWEEP_SPECS"
