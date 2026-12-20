@@ -2317,6 +2317,7 @@ func (s *Server) enrichServersWithIdleSleep(servers []contracts.Server) {
 			servers[i].IdleSleepTimeout = &raw
 		}
 		effective := config.Duration(cfg.ResolveIdleSleepTimeout(sc))
+		armed := cfg.IdleSleepArmed(sc)
 		servers[i].IdleSleepTimeoutEffective = &effective
 		servers[i].IdleSleepTimeoutSource = idleSleepSource(cfg.IdleSleepTimeout, sc.IdleSleepTimeout)
 		// Spec 144 FR-026: the structured sleep object. Enabled is the
@@ -2324,7 +2325,7 @@ func (s *Server) enrichServersWithIdleSleep(servers []contracts.Server) {
 		// the lifecycle state, kept independent so the 0s-while-asleep window
 		// reads enabled:false, sleeping:true until the next start.
 		view := contracts.SleepView{
-			Enabled:  cfg.IdleSleepArmed(sc),
+			Enabled:  armed,
 			Sleeping: servers[i].Sleeping,
 		}
 		if effective > 0 {
