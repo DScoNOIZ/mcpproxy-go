@@ -8,7 +8,8 @@
       "needs_secret": "Secret required",
       "needs_config": "Needs configuration",
       "error": "Error",
-      "disabled": "Disabled"
+      "disabled": "Disabled",
+      "sleeping": "Sleeping"
     },
     "action": {
       "login": "Sign in",
@@ -163,7 +164,9 @@
       "blocked": "{count} blocked",
       "summary": "Last 24 h: {calls}, {errors}",
       "summaryBlocked": "Last 24 h: {calls}, {errors}, {blocked}"
-    }
+    },
+    "dependsOn": "Depends on",
+    "noSuchService": "no such service"
   },
   "row": {
     "sleeping": "Sleeping",
@@ -706,7 +709,9 @@
       "modeAdaptive": "Adaptive (bounded counters, no ML)",
       "saved": "Idle sleep settings saved",
       "saveFailed": "Failed to save idle sleep settings",
-      "restartRequired": "Restart required for the new settings to take effect."
+      "restartRequired": "Restart required for the new settings to take effect.",
+      "inherit": "Inherit",
+      "inheritHint": "Removes this server's override."
     },
     "url": {
       "enter": "Enter a URL",

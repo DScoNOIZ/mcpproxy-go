@@ -119,5 +119,6 @@
     "adminServers": "Серверы",
     "notFound": "Страница не найдена"
   },
-  "documentTitle": "{page} — Панель управления MCPProxy"
+  "documentTitle": "{page} — Панель управления MCPProxy",
+  "services": "Сервисы"
 }

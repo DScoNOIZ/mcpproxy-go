@@ -122,6 +122,14 @@
       "max": {
         "label": "Adaptive maximum",
         "help": "Upper clamp for adaptive timing. Leave blank to use the current default (2h)."
+      },
+      "hubIdle": {
+        "label": "Hub idle unload",
+        "help": "Unload the heavy in-memory state of the whole hub after this long without MCP calls. The port keeps listening and the next request reignites it; only /mcp* traffic counts as activity. Off by default."
+      },
+      "hubDeepExit": {
+        "label": "Deep exit on hub idle",
+        "help": "Exit after the idle unload instead of staying loaded. Only useful with socket activation: systemd keeps the listening socket and starts the hub again on the next connection. Off by default."
       }
     },
     "routingMode": {
@@ -547,7 +555,9 @@
     "resetToDefault": "Reset to default",
     "useDefault": "Use default",
     "usingBuiltInDefault": "Using the built-in default",
-    "setInGlobalConfiguration": "Set in the global configuration"
+    "setInGlobalConfiguration": "Set in the global configuration",
+    "modifiedBadge": "modified",
+    "modifiedTitle": "Set in the configuration file. Settings the file leaves out use their default."
   },
   "settingsSection": {
     "noMatches": "No settings match your search.",

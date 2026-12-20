@@ -40,7 +40,9 @@
     "createToken": "Create token with this profile",
     "delete": "Delete…",
     "tokensUsed": "{count} token | {count} tokens",
-    "anonymousCallers": "anonymous callers"
+    "anonymousCallers": "anonymous callers",
+    "allServers": "All servers",
+    "allServersTitle": "Every server, including servers added later."
   },
   "createDialog": {
     "title": "Create profile",
@@ -58,7 +60,9 @@
       "custom": "Custom"
     },
     "cancel": "Cancel",
-    "submit": "Create profile"
+    "submit": "Create profile",
+    "allServers": "All servers",
+    "allServersHint": "including servers added later"
   },
   "deleteDialog": {
     "title": "Delete {profile}?",
@@ -214,6 +218,9 @@
       "toolsUnavailable": "Profile evaluation is unavailable; retry in a moment",
       "invalidLimit": "Enter a whole number of characters, 1 or more",
       "saveFailed": "Failed to save the profile"
-    }
+    },
+    "allServers": "All servers",
+    "allServersHint": "including servers added later",
+    "allServersNote": "Every server is in scope, now and later. Quarantine, tool approval, the tier cap and the rules below still apply."
   }
 }

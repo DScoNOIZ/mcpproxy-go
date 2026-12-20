@@ -173,5 +173,10 @@
   "src/utils/trustMode.ts": "misc",
   "src/utils/uiIcons.ts": "misc",
   "src/utils/usageFormat.ts": "misc",
-  "src/utils/workSessions.ts": "misc"
+  "src/utils/workSessions.ts": "misc",
+  "src/components/LanguageSwitcher.vue": "nav",
+  "src/components/policy/**": "profiles",
+  "src/utils/policy*.ts": "profiles",
+  "src/utils/idleSleep.ts": "servers",
+  "src/utils/lineDiff.ts": "misc"
 }

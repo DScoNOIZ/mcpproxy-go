@@ -992,7 +992,10 @@
     "secondsAgo": "{seconds}s ago",
     "minutesAgo": "{minutes}m ago",
     "hoursAgo": "{hours}h ago",
-    "daysAgo": "{days}d ago"
+    "daysAgo": "{days}d ago",
+    "typePolicyChange": "Policy Change",
+    "statusApprovalRequested": "Approval requested",
+    "statusApproved": "Approved"
   },
   "serverDetailFacts": {
     "trustModeInvalid": "Trust mode: configured value \"{raw}\" is not recognized — using {label} (fail closed). {description}",

@@ -119,5 +119,6 @@
     "adminServers": "Servers",
     "notFound": "Page Not Found"
   },
-  "documentTitle": "{page} - MCPProxy Control Panel"
+  "documentTitle": "{page} - MCPProxy Control Panel",
+  "services": "Services"
 }

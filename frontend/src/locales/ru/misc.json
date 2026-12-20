@@ -992,7 +992,10 @@
     "secondsAgo": "{seconds} с назад",
     "minutesAgo": "{minutes} мин назад",
     "hoursAgo": "{hours} ч назад",
-    "daysAgo": "{days} дн назад"
+    "daysAgo": "{days} дн назад",
+    "typePolicyChange": "Изменение политики",
+    "statusApprovalRequested": "Запрошено подтверждение",
+    "statusApproved": "Подтверждено"
   },
   "serverDetailFacts": {
     "trustModeInvalid": "Режим доверия: заданное значение \"{raw}\" не распознано — используется {label} (запрет по умолчанию). {description}",

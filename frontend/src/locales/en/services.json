@@ -3,7 +3,7 @@
   "intro": "Helper processes MCPProxy keeps running for your servers, like a search container or a {code}. A server lists the services it needs on its own page (Configuration, Services) and connects once they are ready.",
   "add": "Add service",
   "retry": "Retry",
-  "empty": "No services yet. Add one when a server needs something else running first, for example a SearXNG instance for a search server:",
+  "empty": "No services yet. Add one when a server needs something else running first: a vector database for a memory server (image docker.io/qdrant/qdrant, port 6333), or a kubectl port-forward in front of a remote one.",
   "alwaysOn": "Always on",
   "alwaysOnTitle": "Runs while enabled, even when no enabled server depends on it",
   "enabled": "Enabled",
@@ -68,7 +68,8 @@
     "restartingIn": "Stopped; starting again in {seconds}s",
     "idleDetail": "Not running: none of the servers that use it is enabled.",
     "disabledDetail": "Not running: disabled.",
-    "disabledWait": "The servers that use it wait."
+    "disabledWait": "The servers that use it wait.",
+    "startingImage": "Waiting for the container to be ready (the first start pulls the image)"
   },
   "toast": {
     "service": "Service",

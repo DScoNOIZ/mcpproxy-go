@@ -68,7 +68,9 @@
     "sessionExpiredBody": "Your session for {server} expired or was revoked. Sign in again to reconnect.",
     "signInBody": "{server} needs you to sign in before mcpproxy can connect and discover its tools.",
     "relogin": "Re-login",
-    "login": "Log in"
+    "login": "Log in",
+    "opensPageOn": "Log in opens a page on",
+    "opensThisPage": "Log in opens this page:"
   },
   "feedback": {
     "title": "Send Feedback",
