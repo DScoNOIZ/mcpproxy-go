@@ -29,8 +29,14 @@ func TestEveryActivityTypeHasAWebUILabel(t *testing.T) {
 	require.NotNil(t, block, "ACTIVITY_TYPE_LABELS not found in frontend/src/utils/activity.ts")
 
 	labelled := map[string]bool{}
-	for _, m := range regexp.MustCompile(`(?m)^\s*'?([a-z_]+)'?\s*:`).FindAllSubmatch(block[1], -1) {
-		labelled[string(m[1])] = true
+	// The i18n port turned the plain map values into `get 'name'() { return
+	// i18n.global.t(...) }` accessors: match both shapes.
+	for _, m := range regexp.MustCompile(`(?m)^\s*(?:get\s+'([a-z_]+)'\(\)|'?([a-z_]+)'?\s*:)`).FindAllSubmatch(block[1], -1) {
+		name := string(m[1])
+		if name == "" {
+			name = string(m[2])
+		}
+		labelled[name] = true
 	}
 	require.GreaterOrEqualf(t, len(labelled), len(ValidActivityTypes),
 		"parsed only %d labels — the regex has drifted from the file's shape", len(labelled))
