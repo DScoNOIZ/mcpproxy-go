@@ -873,6 +873,17 @@
       },
       "description": "IdleSleepWarmWindows lists clock windows during which adaptive mode uses the maximum timeout. At most 8 entries."
     },
+    "hub_idle_timeout": {
+      "type": [
+        "null",
+        "string"
+      ],
+      "description": "HubIdleTimeout unloads the whole hub from memory after that long without MCP traffic (/mcp* only: the Web UI, REST, /events and health probes do not count). *Duration tri-state: nil or 0 = OFF (the default), positive = that interval, validated to [1m, 24h]. In the default ember mode the process never exits: it releases upstream clients/transports, caches and heap while the HTTP listener and a minimal handler stay up, and the first incoming request reignites the runtime. Resolved by ResolveHubIdleTimeout. A duration such as \"30s\", \"5m\" or \"1h30m\"."
+    },
+    "hub_idle_deep_exit": {
+      "type": "boolean",
+      "description": "HubIdleDeepExit selects the optional deep mode: after the idle unload the hub exits instead of staying in ember state. It is only useful with socket activation (systemd keeps the listening socket, so the next connection starts the service again) and defaults to false. Ignored when hub_idle_timeout is off."
+    },
     "init_timeout": {
       "type": [
         "null",

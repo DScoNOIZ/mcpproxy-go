@@ -653,6 +653,7 @@ var undiffedHotConfigFields = []string{
 	// hot-reloadable and must be reported by its JSON key instead of being
 	// swallowed as "no changes detected".
 	"IdleSleepTimeout", "IdleSleepMode", "IdleSleepMin", "IdleSleepMax", "IdleSleepWarmWindows",
+	"HubIdleTimeout", "HubIdleDeepExit",
 }
 
 // restartGatedConfigFields are bound once at startup; see pinRestartGated.

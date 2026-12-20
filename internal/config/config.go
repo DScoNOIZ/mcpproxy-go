@@ -313,6 +313,13 @@ func (c *Config) ResolveIdleSleepBounds(sc *ServerConfig) (min, max time.Duratio
 	return min, max
 }
 
+// ResolveHubIdleTimeout resolves the hub-level idle unload: nil (or an
+// explicit 0) is OFF, a positive value is the timeout. There is no per-server
+// override - the hub is one process.
+func (c *Config) ResolveHubIdleTimeout() time.Duration {
+	return resolveInterval(nil, c.HubIdleTimeout, 0)
+}
+
 // isValidToonOutput reports whether s is an acceptable toon_output value
 // (spec 084, FR-001). Empty is valid: it means "off" at the top level and
 // "inherit global" per-server. The enum is duplicated from toonenc.Mode by
@@ -484,6 +491,21 @@ type Config struct {
 	// IdleSleepWarmWindows lists clock windows during which adaptive mode uses
 	// the maximum timeout. At most 8 entries.
 	IdleSleepWarmWindows []IdleWarmWindow `json:"idle_sleep_warm_windows,omitempty" mapstructure:"idle-sleep-warm-windows"`
+
+	// HubIdleTimeout unloads the whole hub from memory after that long without
+	// MCP traffic (/mcp* only: the Web UI, REST, /events and health probes do
+	// not count). *Duration tri-state: nil or 0 = OFF (the default), positive =
+	// that interval, validated to [1m, 24h]. In the default ember mode the
+	// process never exits: it releases upstream clients/transports, caches and
+	// heap while the HTTP listener and a minimal handler stay up, and the first
+	// incoming request reignites the runtime. Resolved by ResolveHubIdleTimeout.
+	HubIdleTimeout *Duration `json:"hub_idle_timeout,omitempty" mapstructure:"hub-idle-timeout" swaggertype:"string"`
+	// HubIdleDeepExit selects the optional deep mode: after the idle unload the
+	// hub exits instead of staying in ember state. It is only useful with
+	// socket activation (systemd keeps the listening socket, so the next
+	// connection starts the service again) and defaults to false. Ignored when
+	// hub_idle_timeout is off.
+	HubIdleDeepExit bool `json:"hub_idle_deep_exit,omitempty" mapstructure:"hub-idle-deep-exit"`
 
 	// InitTimeout is the global default deadline for an upstream's MCP
 	// `initialize` handshake (MCP-3322 / GH #760). *Duration tri-state: nil =
@@ -3175,6 +3197,11 @@ func (c *Config) validateDetailedCore() []ValidationError {
 	}
 	errors = append(errors, validateAdaptiveIdleSleepFields("",
 		c.IdleSleepMode, c.IdleSleepMin, c.IdleSleepMax, c.IdleSleepWarmWindows)...)
+
+	// Hub-level idle unload: same {0} ∪ [1m, 24h] contract; 0 means "off".
+	if e := validateIntervalBound("hub_idle_timeout", c.HubIdleTimeout, minIdleSleepInterval, maxIdleSleepInterval); e != nil {
+		errors = append(errors, *e)
+	}
 
 	// HTTP server request deadlines (GH #965). {0} ∪ [1s, 24h]; 0 means
 	// "no deadline", which validateIntervalBound already accepts.

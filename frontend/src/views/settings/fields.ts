@@ -322,6 +322,22 @@ export const IDLE_SLEEP_FIELDS: SettingField[] = [
     placeholder: 'e.g. 15m',
     help: 'Stop an idle server after this long; its tools stay listed and the next call wakes it. Leave blank to inherit the built-in default (off). 0 or 0s = never sleep. A timeout set on a server overrides this value.',
   },
+  {
+    key: 'hub_idle_timeout',
+    label: 'Время простоя хаба до разгрузки',
+    control: 'duration',
+    optional: true,
+    clearWhenBlank: true,
+    resetDefault: '',
+    placeholder: 'e.g. 30m',
+    help: 'Хаб освободит память после этого времени без MCP-вызовов; следующее обращение зажжёт его снова. Порт продолжает слушать. По умолчанию выключено.',
+  },
+  {
+    key: 'hub_idle_deep_exit',
+    label: 'Глубокий выход хаба',
+    control: 'toggle',
+    help: 'Вместо разгрузки завершать процесс после простоя. Полезно только при socket activation (systemd держит порт и запускает хаб по новому подключению). По умолчанию выключено.',
+  },
 ]
 
 // ---- Section 2: General ----

@@ -175,6 +175,37 @@ Notes:
 
 Environment overrides: `MCPPROXY_HTTP_READ_TIMEOUT`, `MCPPROXY_HTTP_WRITE_TIMEOUT`, `MCPPROXY_HTTP_IDLE_TIMEOUT`.
 
+### Hub Idle Unload
+
+The hub can release its heavy in-memory state after a period without MCP traffic.
+Only `/mcp*` requests count as activity: the Web UI, REST API, `/events` SSE stream,
+health probes and metrics never keep the hub alive.
+
+```json
+{
+  "hub_idle_timeout": "30m",
+  "hub_idle_deep_exit": false
+}
+```
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `hub_idle_timeout` | duration | off | Unload after this long without MCP calls. Tri-state: omitted or `"0s"` = off, positive = the timeout. Range: `1m`–`24h`. |
+| `hub_idle_deep_exit` | boolean | `false` | After the unload, exit instead of staying loaded. Only useful with socket activation. Ignored when `hub_idle_timeout` is off. |
+
+The default is the **ember** model: the process never exits. On idle it disconnects
+upstream clients and transports, drops derived caches and returns the heap to the OS,
+while the HTTP listener and a minimal handler keep serving; the first incoming request
+reignites everything lazily and serves normally. Health probes answer while unloaded.
+A request already running (an MCP call, a REST call) is never cut: the unload waits
+for it, and an open `/events` stream does not block the unload.
+
+With `hub_idle_deep_exit: true` the hub instead exits after the unload. On Linux this
+is meant to run under systemd socket activation (`mcpproxy.socket`): systemd keeps the
+listening socket and starts the service again on the next connection. The pure
+in-process ember model works on Linux, Windows and macOS; the deep-exit mode only
+where socket activation exists (systemd on Linux).
+
 ### TOON Output (Adaptive Result Encoding)
 
 ```json
