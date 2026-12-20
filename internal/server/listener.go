@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 
 	"go.uber.org/zap"
@@ -80,6 +81,17 @@ func (m *ListenerManager) CreateTCPListener() (*Listener, error) {
 	}
 
 	m.logger.Info("Creating TCP listener", zap.String("address", m.config.TCPAddress))
+
+	// Socket activation first: systemd's socket unit owns the address, so the
+	// hub must serve the inherited descriptor instead of binding again (the
+	// bind would fail with EADDRINUSE while the socket unit holds it). Only
+	// the optional deep-exit mode uses this; ember mode never exits.
+	if inherited, ok, err := inheritedTCPListener(m.logger); err != nil {
+		return nil, err
+	} else if ok {
+		m.listeners = append(m.listeners, inherited)
+		return inherited, nil
+	}
 
 	ln, err := net.Listen("tcp", m.config.TCPAddress)
 	if err != nil {
@@ -237,4 +249,41 @@ func TagConnectionContext(ctx context.Context, source ConnectionSource) context.
 // GetConnectionSource wraps transport.GetConnectionSource for backward compatibility
 func GetConnectionSource(ctx context.Context) ConnectionSource {
 	return transport.GetConnectionSource(ctx)
+}
+
+// inheritedTCPListener returns the listening socket systemd passed on fd 3,
+// if any. LISTEN_PID must name this process: systemd sets it to the service's
+// PID, and a stale value after an exec would otherwise make the hub serve
+// another unit's socket. The variables are cleared after use so child
+// processes never inherit them.
+//
+// This is the socket-activation half of the optional deep-exit mode: the
+// socket unit keeps the address while the process is gone. Ember mode never
+// needs it (the process stays and keeps its own listener).
+func inheritedTCPListener(logger *zap.Logger) (*Listener, bool, error) {
+	if os.Getenv("LISTEN_FDS") == "" {
+		return nil, false, nil
+	}
+	fds, err := strconv.Atoi(os.Getenv("LISTEN_FDS"))
+	if err != nil || fds < 1 {
+		return nil, false, nil
+	}
+	if pid, err := strconv.Atoi(os.Getenv("LISTEN_PID")); err != nil || pid != os.Getpid() {
+		return nil, false, nil
+	}
+	_ = os.Unsetenv("LISTEN_FDS")
+	_ = os.Unsetenv("LISTEN_PID")
+	_ = os.Unsetenv("LISTEN_FDNAMES")
+
+	file := os.NewFile(uintptr(3), "systemd-socket")
+	if file == nil {
+		return nil, false, fmt.Errorf("systemd passed LISTEN_FDS=%d but fd 3 is not open", fds)
+	}
+	defer func() { _ = file.Close() }()
+	ln, err := net.FileListener(file)
+	if err != nil {
+		return nil, false, fmt.Errorf("failed to use the systemd socket on fd 3: %w", err)
+	}
+	logger.Info("Using the systemd socket-activated TCP listener", zap.String("address", ln.Addr().String()))
+	return &Listener{Listener: ln, Source: ConnectionSourceTCP, Address: ln.Addr().String()}, true, nil
 }

@@ -37,6 +37,11 @@ contents:
     file_info:
       mode: 0644
 
+  - src: ./packaging/linux/mcpproxy.socket
+    dst: /lib/systemd/system/mcpproxy.socket
+    file_info:
+      mode: 0644
+
   - src: ./packaging/linux/mcp_config.json.example
     dst: /etc/mcpproxy/mcp_config.json.example
     file_info:

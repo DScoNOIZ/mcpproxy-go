@@ -38,6 +38,19 @@ func NewCache() *Cache {
 	return &Cache{m: make(map[string]Signature)}
 }
 
+// Reset drops every memoized signature and the live-hash set, returning the
+// cache to its just-created state. The hub's ember unload calls it to release
+// the heap the entries hold; the normal indexing path re-warms on demand.
+func (c *Cache) Reset() {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	c.m = make(map[string]Signature)
+	c.live = nil
+	c.mu.Unlock()
+}
+
 // Peek returns the Signature for hash if it is already cached, and reports
 // whether it was. It never compiles and never memoizes (Spec 102 FR-005).
 //

@@ -221,6 +221,10 @@ type Supervisor struct {
 	actionsInFlight   atomic.Int64
 	startupReconciled atomic.Bool
 	stopping          bool
+	// emberQuiesced holds reconcile action dispatch while the hub is unloaded
+	// to ember state (hub_idle_timeout). Unlike stopping it is reversible:
+	// ResumeFromEmber clears it and the normal loop takes over again.
+	emberQuiesced atomic.Bool
 
 	// beforeExecuteAction is a Spec 116 PR3 test seam (plan.md §Test seams):
 	// it runs in an action goroutine before the action touches the manager.
@@ -488,6 +492,15 @@ func (s *Supervisor) reconcile(configSnapshot *configsvc.Snapshot) error {
 	// can start after we begin draining for disconnect.
 	if s.stopping {
 		s.logger.Debug("Supervisor stopping, skipping reconcile action dispatch")
+		s.updateSnapshot(configSnapshot, actualStates)
+		return nil
+	}
+	if s.emberQuiesced.Load() {
+		// The hub released its upstream clients for the ember idle state:
+		// dispatching Connect actions now would immediately undo the unload.
+		// Snapshot bookkeeping continues so state stays consistent; reignite
+		// clears the flag and reconnects through ConnectAll.
+		s.logger.Debug("Supervisor quiesced for ember idle unload, skipping reconcile action dispatch")
 		s.updateSnapshot(configSnapshot, actualStates)
 		return nil
 	}
@@ -2457,6 +2470,28 @@ func (s *Supervisor) drainActions() {
 // dispatched and no reconcile action goroutine is in flight.
 func (s *Supervisor) ReconcileQuiescent() bool {
 	return s.startupReconciled.Load() && s.actionsInFlight.Load() == 0
+}
+
+// QuiesceForEmber holds reconcile action dispatch and waits for the in-flight
+// actions, so the hub can release its upstream clients without a Connect
+// racing the unload. It is reversible: ResumeFromEmber clears the hold and the
+// caller reconnects the upstreams.
+func (s *Supervisor) QuiesceForEmber() {
+	s.stateMu.Lock()
+	s.emberQuiesced.Store(true)
+	s.stateMu.Unlock()
+	s.drainActions()
+}
+
+// ResumeFromEmber clears the ember hold after a successful reignite.
+func (s *Supervisor) ResumeFromEmber() {
+	s.emberQuiesced.Store(false)
+}
+
+// EmberQuiesced reports whether reconcile dispatch is held for an ember
+// unload.
+func (s *Supervisor) EmberQuiesced() bool {
+	return s.emberQuiesced.Load()
 }
 
 // inspectionExemptionHoldGrace is the default exemptionHoldGrace: a held

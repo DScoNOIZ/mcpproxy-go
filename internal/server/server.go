@@ -29,6 +29,7 @@ import (
 	"github.com/smart-mcp-proxy/mcpproxy-go/internal/diagnostics"
 	"github.com/smart-mcp-proxy/mcpproxy-go/internal/health"
 	"github.com/smart-mcp-proxy/mcpproxy-go/internal/httpapi"
+	"github.com/smart-mcp-proxy/mcpproxy-go/internal/hubidle"
 	"github.com/smart-mcp-proxy/mcpproxy-go/internal/logs"
 	"github.com/smart-mcp-proxy/mcpproxy-go/internal/management"
 	"github.com/smart-mcp-proxy/mcpproxy-go/internal/mcplogin"
@@ -182,6 +183,14 @@ type Server struct {
 	running         bool
 	listenAddr      string
 	mu              sync.RWMutex
+
+	// Hub-level idle handling (hub_idle_timeout). The controller keeps the
+	// listener and Serve loop untouched: it swaps what the handler does, not
+	// whether the server listens. hubIdleExit is the deep-mode action the
+	// serve command installs (SetHubIdleExit) so the exit reuses its graceful
+	// shutdown; guarded by mu.
+	hubIdle     *hubidle.Controller
+	hubIdleExit func()
 
 	serverCtx    context.Context
 	serverCancel context.CancelFunc
@@ -461,6 +470,29 @@ func NewServerWithConfigPath(cfg *config.Config, configPath string, logger *zap.
 		if opt != nil {
 			opt(server)
 		}
+	}
+
+	// Hub-level idle controller (hub_idle_timeout): ember unload by default,
+	// optional deep exit. Timeout and deep flag are read live from the config,
+	// so a hot reload changes behaviour without restarting the loop.
+	if server.runtime != nil {
+		server.hubIdle = hubidle.NewController(hubidle.Options{
+			Backend: hubIdleRuntimeBackend{rt: server.runtime},
+			Logger:  logger,
+			Timeout: func() time.Duration {
+				if c := server.runtime.Config(); c != nil {
+					return c.ResolveHubIdleTimeout()
+				}
+				return 0
+			},
+			DeepExit: func() bool {
+				if c := server.runtime.Config(); c != nil {
+					return c.HubIdleDeepExit
+				}
+				return false
+			},
+			Exit: server.runHubIdleExit,
+		})
 	}
 
 	// Spec 133 FR-019: every audit counter is administrator-only in Doctor —
@@ -1673,6 +1705,55 @@ func (s *Server) SetShutdownInfo(reason, signal string) {
 	defer s.mu.Unlock()
 	s.shutdownReason = reason
 	s.shutdownSignal = signal
+}
+
+// SetHubIdleExit installs the action the hub-idle controller runs in deep-exit
+// mode (hub_idle_deep_exit). The serve command passes its graceful shutdown
+// trigger; tests may pass a recorder. In ember mode (the default) it is never
+// called. Nil restores the built-in Shutdown fallback.
+func (s *Server) SetHubIdleExit(exit func()) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.hubIdleExit = exit
+}
+
+// runHubIdleExit performs the deep-mode exit: the installed action when the
+// serve command provided one, otherwise a direct graceful Shutdown.
+func (s *Server) runHubIdleExit() {
+	s.mu.RLock()
+	exit := s.hubIdleExit
+	s.mu.RUnlock()
+	if exit != nil {
+		exit()
+		return
+	}
+	if err := s.Shutdown(); err != nil {
+		s.logger.Warn("Hub idle shutdown failed", zap.Error(err))
+	}
+}
+
+// withHubIdle wraps h with the hub-level idle machinery: the activity clock
+// (source of /mcp* activity) inside the ember lifecycle handler. The HTTP
+// listener and the Serve loop are untouched - the wrapper only decides what a
+// request does, never whether the server listens.
+func (s *Server) withHubIdle(h http.Handler) http.Handler {
+	if s.hubIdle == nil {
+		return h
+	}
+	return s.hubIdle.Handler(s.hubIdle.Clock().Middleware(h))
+}
+
+// hubIdleRuntimeBackend adapts the runtime's ember methods to hubidle.Backend.
+type hubIdleRuntimeBackend struct {
+	rt *runtime.Runtime
+}
+
+func (b hubIdleRuntimeBackend) Unload(ctx context.Context) error {
+	return b.rt.UnloadForEmber(ctx)
+}
+
+func (b hubIdleRuntimeBackend) Reignite(ctx context.Context) error {
+	return b.rt.ReigniteFromEmber(ctx)
 }
 
 // Shutdown gracefully shuts down the server
@@ -4193,7 +4274,7 @@ func (s *Server) startCustomHTTPServer(ctx context.Context, streamableServer *se
 		// (process start and each StopServer/StartServer cycle).
 		// Spec 145: the remote choke point is the outermost handler on every
 		// listener; with remote mode never used it only passes requests on.
-		Handler: s.remoteChokePoint(s.localHandler),
+		Handler: s.withHubIdle(s.remoteChokePoint(s.localHandler)),
 		// The choke point answers `OPTIONS *` itself (exactly as net/http
 		// does while remote mode is unused; as a remote request otherwise).
 		DisableGeneralOptionsHandler: true,
@@ -4281,7 +4362,7 @@ func (s *Server) startCustomHTTPServer(ctx context.Context, streamableServer *se
 		// Apply HSTS middleware if enabled
 		if cfg.TLS.HSTS {
 			// HSTS goes inside the choke point, which stays outermost.
-			s.httpServer.Handler = s.remoteChokePoint(withHSTS(s.localHandler))
+			s.httpServer.Handler = s.withHubIdle(s.remoteChokePoint(withHSTS(s.localHandler)))
 		}
 
 		// Issue #1623: wrap ONLY the TCP listener. The tray/Unix socket stays
@@ -4344,6 +4425,16 @@ func (s *Server) startCustomHTTPServer(ctx context.Context, streamableServer *se
 	}
 
 	// Wait for either context cancellation or server error
+	// Type=notify readiness: no-op when NOTIFY_SOCKET is unset (non-systemd).
+	notifyReady()
+
+	// Hub-level idle loop: evaluates /mcp* activity and unloads to ember when
+	// the configured timeout expires. The listener and Serve loop above are
+	// untouched; the loop only asks the controller to release heavy state.
+	if s.hubIdle != nil {
+		go s.hubIdle.Run(ctx.Done())
+	}
+
 	select {
 	case <-ctx.Done():
 		s.logger.Info("Server context cancelled, shutdown will be handled by StopServer")
