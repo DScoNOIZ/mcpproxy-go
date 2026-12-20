@@ -315,7 +315,7 @@
     "learnMore": "Подробнее",
     "dismiss": "Закрыть",
     "disclosure": "Отключение отправляет один анонимный сигнал отказа, после чего вся телеметрия прекращается.",
-    "manageSettings": "Настроить в параметрах"
+    "manageSettings": "Настроить в настройках"
   },
   "trustModeSelector": {
     "currentDefault": "текущий по умолчанию",
@@ -677,7 +677,7 @@
     "manualAdmission": "При добавлении сервер помещается в карантин, пока вы его не одобрите."
   },
   "routingMode": {
-    "retrieveLabel": "Получение",
+    "retrieveLabel": "Поиск инструментов",
     "retrieveSummary": "Сначала поиск — несколько мета-инструментов.",
     "retrieveDetail": "Агенты ищут через retrieve_tools, затем вызывают найденное, поэтому в контекст попадают только подходящие инструменты. Агент видит несколько мета-инструментов вместо всего каталога, но должен сначала выполнить поиск, прежде чем что-то вызвать.",
     "directLabel": "Напрямую",
@@ -865,7 +865,7 @@
     "outcomeFetchUnavailable": "Загрузка недоступна",
     "outcomeChannelInvalid": "Канал недействителен",
     "outcomeSuperseded": "Заменено изменением настроек",
-    "outcomeDisabled": "Загрузка отключена",
+    "outcomeDisabled": "Автозагрузка отключена",
     "fetchReasonNetworkError": "сетевая ошибка",
     "fetchReasonTimeout": "истекло время ожидания",
     "fetchReasonHttpStatus": "неожиданный статус HTTP",
@@ -896,7 +896,7 @@
     "noSignaturesRunning": "{detail} — сигнатуры не работают",
     "title": "Сигнатуры (рабочие)",
     "labelSequence": "Последовательность",
-    "labelAuthority": "Орган",
+    "labelAuthority": "Издатель",
     "labelTrustEpoch": "Эпоха доверия",
     "labelSignature": "Подпись",
     "labelAge": "Возраст",
@@ -906,7 +906,11 @@
     "labelFetchHost": "Хост загрузки",
     "labelReprotection": "Повторная защита",
     "verified": "подтверждена",
-    "notVerified": "не подтверждена"
+    "notVerified": "не подтверждена",
+    "reprotectStateIdle": "не активна",
+    "reprotectStateRunning": "выполняется",
+    "reprotectStateSuspended": "приостановлена",
+    "reprotectStateFailed": "ошибка"
   },
   "activity": {
     "typeToolCall": "Вызов инструмента",

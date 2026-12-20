@@ -186,7 +186,7 @@
           v-if="field.effectiveLabel || field.clearWhenBlank"
           class="text-xs text-base-content/50 mt-1"
           :data-test="`setting-source-${field.key}`"
-        >{{ !dirty && field.effectiveLabel ? field.effectiveLabel : (modelValue == null || modelValue === '' ? $t('settings.settingField.usingBuiltInDefault') : $t('settings.settingField.setInGlobalConfiguration')) }}</span>
+        >{{ !dirty && field.effectiveLabel ? field.effectiveLabel : (modelValue == null || modelValue === '' ? (field.blankLabel ?? $t('settings.settingField.usingBuiltInDefault')) : $t('settings.settingField.setInGlobalConfiguration')) }}</span>
         <span v-if="validationError" class="text-error text-xs mt-1" :data-test="`setting-error-${field.key}`">{{ validationError }}</span>
       </div>
 

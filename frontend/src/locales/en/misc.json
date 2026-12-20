@@ -906,7 +906,11 @@
     "labelFetchHost": "Fetch host",
     "labelReprotection": "Re-protection",
     "verified": "verified",
-    "notVerified": "not verified"
+    "notVerified": "not verified",
+    "reprotectStateIdle": "idle",
+    "reprotectStateRunning": "running",
+    "reprotectStateSuspended": "suspended",
+    "reprotectStateFailed": "failed"
   },
   "activity": {
     "typeToolCall": "Tool Call",

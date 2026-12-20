@@ -222,5 +222,12 @@
     "allServers": "All servers",
     "allServersHint": "including servers added later",
     "allServersNote": "Every server is in scope, now and later. Quarantine, tool approval, the tier cap and the rules below still apply."
+  },
+  "policyProposals": {
+    "title": "Proposals",
+    "showClosed": "Show approved and rejected",
+    "explainer": "An agent whose profile may propose changes, or a change that widens access, waits here for an administrator.",
+    "emptyPending": "No pending proposals.",
+    "emptyAll": "No proposals."
   }
 }

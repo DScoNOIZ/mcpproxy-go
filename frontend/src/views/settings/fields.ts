@@ -82,6 +82,9 @@ export interface SettingField {
   // Spec 144 FR-036: the backend-resolved effective value and its source, when
   // the page has them (e.g. "15m · from the global setting"). Display only.
   effectiveLabel?: string
+  // Display label for a blank value when the built-in default is not obvious
+  // (e.g. hub idle: off). Falls back to the generic "built-in default" line.
+  blankLabel?: string
   // Value an absent/blank key actually resolves to on the Go side. Only needed
   // for `omitempty` fields whose zero value is meaningful (the serialization
   // modes: "" means "full") and for nullable (*bool) keys whose nil resolves to
@@ -340,6 +343,7 @@ export const IDLE_SLEEP_FIELDS: SettingField[] = [
     clearWhenBlank: true,
     resetDefault: '',
     placeholder: '30m', // i18n-ignore: example duration
+    get blankLabel() { return t('settings.fields.idleSleep.hubIdle.blankCurrent') },
     get help() { return t('settings.fields.idleSleep.hubIdle.help') },
   },
   {

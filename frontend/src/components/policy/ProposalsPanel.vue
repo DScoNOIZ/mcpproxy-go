@@ -1,18 +1,18 @@
 <template>
   <section class="space-y-2" aria-labelledby="policy-proposals-heading" data-test="policy-proposals">
     <div class="flex flex-wrap items-center justify-between gap-2">
-      <h2 id="policy-proposals-heading" class="text-xl font-semibold">Proposals <span v-if="open.length" class="badge badge-warning align-middle" data-test="policy-proposals-count">{{ open.length }}</span></h2>
+      <h2 id="policy-proposals-heading" class="text-xl font-semibold">{{ t('profiles.policyProposals.title') }} <span v-if="open.length" class="badge badge-warning align-middle" data-test="policy-proposals-count">{{ open.length }}</span></h2>
       <label class="label cursor-pointer gap-2 py-0">
         <input v-model="showClosed" type="checkbox" class="checkbox checkbox-xs" data-test="policy-proposals-show-closed" />
-        <span class="label-text text-sm">Show approved and rejected</span>
+        <span class="label-text text-sm">{{ t('profiles.policyProposals.showClosed') }}</span>
       </label>
     </div>
-    <p class="text-sm opacity-70">An agent whose profile may propose changes, or a change that widens access, waits here for an administrator.</p>
+    <p class="text-sm opacity-70">{{ t('profiles.policyProposals.explainer') }}</p>
     <p v-if="loading && !proposals.length" class="text-sm" aria-busy="true"><span class="loading loading-spinner loading-xs" /> Loading&hellip;</p>
     <p v-else-if="error" role="alert" class="text-sm text-error" data-test="policy-proposals-error">{{ error }}</p>
     <p v-if="result" :role="resultKind === 'error' ? 'alert' : 'status'" class="text-sm" :class="resultKind === 'error' ? 'text-error' : resultKind === 'warning' ? 'text-warning' : 'text-success'" data-test="policy-proposals-result">{{ result }}</p>
     <p v-if="linkMissing" role="status" class="text-sm text-warning" data-test="policy-proposal-link-missing">Proposal {{ linkMissing }} is not in the list: it may have been removed when the policy history was trimmed.</p>
-    <p v-if="!loading && !error && !shown.length" class="text-sm opacity-70" data-test="policy-proposals-empty">{{ showClosed ? 'No proposals.' : 'No pending proposals.' }}</p>
+    <p v-if="!loading && !error && !shown.length" class="text-sm opacity-70" data-test="policy-proposals-empty">{{ showClosed ? t('profiles.policyProposals.emptyAll') : t('profiles.policyProposals.emptyPending') }}</p>
     <ul class="space-y-2">
       <li v-for="p in shown" :key="p.id" class="rounded-lg border border-base-300" :data-test="`policy-proposal-${p.id}`">
         <div class="flex flex-wrap items-center gap-2 px-3 py-2 text-sm">
@@ -62,6 +62,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import api from '@/services/api'
 import type { ApiError } from '@/services/api'
 import { describeError } from '@/utils/profiles'
@@ -75,6 +76,7 @@ import type { PolicyProposal } from '@/types/policy'
 // review opens once, closed proposals included.
 const props = withDefaults(defineProps<{ head: number; refreshKey?: number; openProposal?: string }>(), { refreshKey: 0, openProposal: '' })
 const emit = defineEmits<{ (e: 'changed'): void; (e: 'count', n: number): void }>()
+const { t } = useI18n()
 
 const proposals = ref<PolicyProposal[]>([])
 const loading = ref(false)

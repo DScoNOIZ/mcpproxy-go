@@ -258,7 +258,7 @@ const generalFields = computed<SettingField[]>(() =>
     const res = idleGlobalResolution.value
     const label = res.off ? t('settings.fields.idleSleepResolution.off') : res.timeout
     const source = res.source === 'default' ? t('settings.fields.idleSleepResolution.fromDefault') : t('settings.fields.idleSleepResolution.fromConfig')
-    return { ...f, effectiveLabel: t('settings.fields.idleSleepResolution.effectiveLabel', { value: `${label} · ${source}` }) }
+    return { ...f, effectiveLabel: t('settings.fields.idleSleepResolution.effectiveLabel', { value: `${label} (${source})` }) }
   })
 )
 const serverEditionFields = SERVER_EDITION_FIELDS

@@ -241,15 +241,28 @@ function refreshRowValue(r: BundleRefresh): string {
   const t = i18n.global.t
   const outcome = r.last_outcome
   let text = outcome ? outcomeLabel(outcome) : t('misc.signatureBundle.noCycle')
-  if (outcome && r.last_reason) {
+  // A disabled fetch already says everything: "(fetch off)" only repeats it.
+  const reasonAddsNothing = outcome === 'disabled' && r.last_reason === 'fetch_off'
+  if (outcome && r.last_reason && !reasonAddsNothing) {
     text += ` (${fetchReasonLabel(r.last_reason)})`
   }
   if (r.next_check_at) text += t('misc.signatureBundle.nextCheck', { when: formatWhen(r.next_check_at) })
   return text
 }
 
+const reprotectStateLabel = (state: string): string => {
+  const t = i18n.global.t
+  switch (state) {
+    case 'idle': return t('misc.signatureBundle.reprotectStateIdle')
+    case 'running': return t('misc.signatureBundle.reprotectStateRunning')
+    case 'suspended': return t('misc.signatureBundle.reprotectStateSuspended')
+    case 'failed': return t('misc.signatureBundle.reprotectStateFailed')
+    default: return state
+  }
+}
+
 function reprotectRowValue(r: BundleReprotect): string {
-  let text = r.state ?? ''
+  let text = r.state ? reprotectStateLabel(r.state) : ''
   if (r.reason) text += ` (${reprotectReasonLabel(r.reason)})`
   if (typeof r.servers_scanned === 'number' && r.servers_scanned > 0) {
     text += `, ${i18n.global.t('misc.signatureBundle.serversMatched', { hits: r.servers_with_hits ?? 0, count: r.servers_scanned })}`

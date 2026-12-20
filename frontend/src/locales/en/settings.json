@@ -125,7 +125,8 @@
       },
       "hubIdle": {
         "label": "Hub idle unload",
-        "help": "Unload the heavy in-memory state of the whole hub after this long without MCP calls. The port keeps listening and the next request reignites it; only /mcp* traffic counts as activity. Off by default."
+        "help": "Unload the heavy in-memory state of the whole hub after this long without MCP calls. The port keeps listening and the next request reignites it; only /mcp* traffic counts as activity. Off by default.",
+        "blankCurrent": "Currently: off (using the default)"
       },
       "hubDeepExit": {
         "label": "Deep exit on hub idle",
